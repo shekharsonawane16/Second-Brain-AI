@@ -1,30 +1,31 @@
-# deps
+
+# Dependencies
 node_modules/
+
+# Next.js build output
 .next/
+.next-backup-*/
 out/
 dist/
 
-# env — never commit real credentials
+# Environment files - protect real credentials
 .env
-.env.local
-.env*.local
+.env.*
+!.env.example
 
-# OS / editor
+# OS and editor files
 .DS_Store
 Thumbs.db
 *.log
 .vscode/
 .idea/
 
-# Supabase
+# Supabase local files
 supabase/.branches
 supabase/.temp
 
-.vercel
-.env*
-# Backup and TypeScript build files
-.next-backup-*/
-*.tsbuildinfo
+# Vercel local configuration
+.vercel/
 
-# Environment files
-.env.example
+# TypeScript build information
+*.tsbuildinfo
