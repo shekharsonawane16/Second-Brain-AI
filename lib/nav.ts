@@ -1,18 +1,20 @@
-import type { LucideIcon } from "lucide-react";
+//Navigation Configuration
+
+import type { LucideIcon } from "lucide-react";//(TypeScript type) this library is used to display icons
 import {
   AlertOctagon, ArrowUp, BarChart3, Bell, BrainCircuit, Calendar as CalendarIcon,
   CalendarClock, CheckCircle2, Crosshair, FolderKanban, Inbox, LayoutDashboard,
   Library, ListChecks, NotebookPen, Settings as SettingsIcon, Sparkles, Sunrise,
   Trash2, Wand2
-} from "lucide-react";
+} from "lucide-react";//original name: calendar, Local name: CalendarIcon
 
 export interface NavItem {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-  soon?: boolean;
-  hint?: string;
-  exact?: boolean;
+  href: string;//URL/path of the page
+  label: string;//Text displayed in navigation
+  icon: LucideIcon;//Icon displayed in navigation
+  soon?: boolean;//Indicates if the item is coming soon
+  hint?: string;//Tooltip or hint(Additional info) for the item
+  exact?: boolean;//Indicates if the href should match exactly
 }
 
 export interface NavGroup {
@@ -20,9 +22,9 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-export const NAV_GROUPS: NavGroup[] = [
+export const NAV_GROUPS: NavGroup[] = [//allows other files to import NAV_GROUPS
   {
-    label: "Main",
+    label: "Main",//Main core task mgmt navigation group 
     items: [
       { href: "/", label: "Overview", icon: LayoutDashboard, exact: true },
       { href: "/my-day", label: "My Day", icon: Sunrise },
@@ -64,7 +66,7 @@ export const NAV_GROUPS: NavGroup[] = [
   }
 ];
 
-const FLAT = NAV_GROUPS.flatMap((g) => g.items).filter((i) => !i.soon);
+const FLAT = NAV_GROUPS.flatMap((g) => g.items).filter((i) => !i.soon);// g - g represents each navigation group in nav_groups, keep items that are not marked as coming soon
 
 export function pageTitle(pathname: string): string {
   if (pathname.startsWith("/categories/")) return "Category";
@@ -73,7 +75,7 @@ export function pageTitle(pathname: string): string {
   return match?.label ?? "Overview";
 }
 
-export function breadcrumb(pathname: string): { label: string; href?: string }[] {
+export function breadcrumb(pathname: string): { label: string; href?: string }[] {//braeadcrump it is small navigation that shows the user where they are in the app and allows them to navigate back to previous pages
   const crumbs: { label: string; href?: string }[] = [{ label: "Second Brain AI", href: "/" }];
   if (pathname.startsWith("/categories/")) {
     crumbs.push({ label: "Categories", href: "/categories" });
