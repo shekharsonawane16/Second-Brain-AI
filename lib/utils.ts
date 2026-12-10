@@ -1,22 +1,22 @@
-import { clsx, type ClassValue } from "clsx";
+import { clsx, type ClassValue } from "clsx";//ClassValue : TypeScript type provided by clsx
 import { twMerge } from "tailwind-merge";
 
-export function cn(...inputs: ClassValue[]) {
+export function cn(...inputs: ClassValue[]) {//combines CSS/Tailwind classes, ...inputs- acceps multiple arguments
   return twMerge(clsx(inputs));
 }
 
-export function uid(prefix = "id"): string {
+export function uid(prefix = "id"): string {//generates unique IDs.
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return `${prefix}_${crypto.randomUUID()}`;
+    return `${prefix}_${crypto.randomUUID()}`;//UUID (Universally Unique Identifier).
   }
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;//random number between 0 and 1.
 }
 
-export function nowISO(): string {
-  return new Date().toISOString();
+export function nowISO(): string {//returns the current date and time.
+  return new Date().toISOString();//converts it into a standardized UTC date-time string.
 }
 
-export function greetingForHour(h: number): string {
+export function greetingForHour(h: number): string {//generates a greeting based on the hour
   if (h < 5) return "Good night";
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
@@ -39,7 +39,7 @@ export function motivationalMessage(seed: string): string {
   return MOTIVATION[h % MOTIVATION.length];
 }
 
-export function formatDateLabel(iso: string | null, dateFormat = "dd/MM/yyyy"): string {
+export function formatDateLabel(iso: string | null, dateFormat = "dd/MM/yyyy"): string {//formats dates.
   if (!iso) return "—";
   const d = iso.length <= 10 ? new Date(iso + "T00:00:00") : new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -51,7 +51,7 @@ export function formatDateLabel(iso: string | null, dateFormat = "dd/MM/yyyy"): 
   return `${dd}/${mm}/${yyyy}`;
 }
 
-export function downloadFile(filename: string, content: string, mime = "application/json") {
+export function downloadFile(filename: string, content: string, mime = "application/json") {//downloads content as a file.
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -63,7 +63,7 @@ export function downloadFile(filename: string, content: string, mime = "applicat
   URL.revokeObjectURL(url);
 }
 
-export function toCSV(rows: Record<string, unknown>[], columns: string[]): string {
+export function toCSV(rows: Record<string, unknown>[], columns: string[]): string {//converts data into CSV format.
   const esc = (v: unknown) => {
     if (v === null || v === undefined) return "";
     const s = String(v);
