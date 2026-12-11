@@ -1,5 +1,5 @@
-import { z } from "zod";
-
+import { z } from "zod";//ZOD validation library for TypeScript and JavaScript
+//define rules for data
 export const taskSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(200),
   description: z.string().max(5000).optional().default(""),
