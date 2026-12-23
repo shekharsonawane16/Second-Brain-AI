@@ -19,18 +19,18 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
     ready, projects, tasks, smartNotes, savedLinks, categories, updateProject,
     deleteProject, openQuickAdd, createSmartNote
   } = useStore();
-  const project = projects.find((p) => p.id === params.id);
+  const project = projects.find((p) => p.id === params.id && !p.trashed_at);
 
   const projectTasks = useMemo(
     () => tasks.filter((t) => t.project_id === params.id && !t.trashed_at && !t.archived),
     [tasks, params.id]
   );
   const notes = useMemo(
-    () => smartNotes.filter((n) => n.project_id === params.id && !n.archived).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)),
+    () => smartNotes.filter((n) => n.project_id === params.id && !n.archived && !n.trashed_at).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)),
     [smartNotes, params.id]
   );
   const links = useMemo(
-    () => savedLinks.filter((l) => l.project_id === params.id && !l.archived),
+    () => savedLinks.filter((l) => l.project_id === params.id && !l.archived && !l.trashed_at),
     [savedLinks, params.id]
   );
 
@@ -40,7 +40,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
       <div className="card p-8 text-center">
         <FolderKanban size={28} className="mx-auto text-muted-foreground" />
         <p className="mt-2 text-sm font-semibold">Project not found</p>
-        <Link href="/projects" className="mt-3 inline-flex text-xs text-indigo-400 hover:underline">Back to projects</Link>
+        <Link href="/projects" className="mt-3 inline-flex text-xs text-indigo-700 dark:text-indigo-400 hover:underline">Back to projects</Link>
       </div>
     );
   }
@@ -77,7 +77,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
               {STATUSES.map((s) => <option key={s} value={s} className="capitalize">{s}</option>)}
             </select>
             <button onClick={() => openQuickAdd({ project_id: project.id, category_id: project.category_id })} className="btn-primary flex items-center gap-1.5 text-xs"><Plus size={13} /> Task</button>
-            <button onClick={() => { if (confirm(`Delete "${project.name}"? Tasks, notes and links will be kept and unassigned.`)) { deleteProject(project.id); router.push("/projects"); } }} className="btn-icon hover:text-red-400" aria-label="Delete project"><Trash2 size={15} /></button>
+            <button onClick={() => { if (confirm(`Move "${project.name}" to Trash? Its tasks, notes and links stay safe and can be restored.`)) { deleteProject(project.id); router.push("/projects"); } }} className="btn-icon hover:text-red-600 dark:hover:text-red-400" aria-label="Move project to Trash"><Trash2 size={15} /></button>
           </div>
         </div>
 
@@ -115,7 +115,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="section-title flex items-center gap-1.5"><CheckSquare size={15} className="text-indigo-300" /> Tasks ({projectTasks.length})</h2>
+            <h2 className="section-title flex items-center gap-1.5"><CheckSquare size={15} className="text-indigo-700 dark:text-indigo-300" /> Tasks ({projectTasks.length})</h2>
             <button onClick={() => openQuickAdd({ project_id: project.id, category_id: project.category_id })} className="btn-ghost flex items-center gap-1 text-xs"><Plus size={12} /> Add task</button>
           </div>
           <TaskList tasks={projectTasks} showFilters={projectTasks.length > 6} emptyTitle="No tasks in this project" emptyBody="Add a task or assign an existing one from its details." />
@@ -124,7 +124,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
         <aside className="space-y-3">
           <section className="card p-3">
             <div className="flex items-center justify-between">
-              <h2 className="section-title flex items-center gap-1.5"><FileText size={15} className="text-violet-300" /> Notes ({notes.length})</h2>
+              <h2 className="section-title flex items-center gap-1.5"><FileText size={15} className="text-violet-700 dark:text-violet-300" /> Notes ({notes.length})</h2>
               <button
                 onClick={() => { const n = createSmartNote({ project_id: project.id, category_id: project.category_id }); router.push(`/notes?open=${n.id}`); }}
                 className="btn-icon" aria-label="Create project note"
@@ -134,7 +134,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
               {notes.length === 0 && <p className="text-xs text-muted-foreground">No notes linked yet.</p>}
               {notes.map((n) => (
                 <Link key={n.id} href={`/notes?open=${n.id}`} className="flex items-center gap-2 rounded-lg border p-2 text-xs hover:border-indigo-500/40">
-                  <FileText size={13} className="shrink-0 text-violet-300" />
+                  <FileText size={13} className="shrink-0 text-violet-700 dark:text-violet-300" />
                   <span className="min-w-0 flex-1 truncate">{n.title}</span>
                   <span className="shrink-0 text-[10px] text-muted-foreground">{formatDateLabel(n.updated_at)}</span>
                 </Link>
@@ -143,12 +143,12 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
           </section>
 
           <section className="card p-3">
-            <h2 className="section-title flex items-center gap-1.5"><Link2 size={15} className="text-cyan-300" /> Knowledge links ({links.length})</h2>
+            <h2 className="section-title flex items-center gap-1.5"><Link2 size={15} className="text-cyan-700 dark:text-cyan-300" /> Knowledge links ({links.length})</h2>
             <div className="mt-2 space-y-1.5">
               {links.length === 0 && <p className="text-xs text-muted-foreground">Save links to this project from the Knowledge Library.</p>}
               {links.map((l) => (
                 <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-lg border p-2 text-xs hover:border-indigo-500/40">
-                  <ExternalLink size={13} className="shrink-0 text-cyan-300" />
+                  <ExternalLink size={13} className="shrink-0 text-cyan-700 dark:text-cyan-300" />
                   <span className="min-w-0 flex-1 truncate">{l.title}</span>
                 </a>
               ))}
