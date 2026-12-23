@@ -50,6 +50,7 @@ export interface Project {
   start_date: string | null;
   target_date: string | null;
   archived: boolean;
+  trashed_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -67,6 +68,7 @@ export interface Note {
   pinned: boolean;
   favorite: boolean;
   archived: boolean;
+  trashed_at: string | null;
   linked_task_id: string | null;
   created_at: string;
   updated_at: string;
@@ -83,6 +85,7 @@ export interface SavedLink {
   tags: string[];
   favorite: boolean;
   archived: boolean;
+  trashed_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -124,6 +127,8 @@ export interface Task {
   trashed_at: string | null;
   completed_at: string | null;
   is_today_focus: boolean;
+  google_event_id?: string | null;
+  google_event_synced_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -136,6 +141,11 @@ export interface NotificationPrefs {
   permission: NotificationPermission | "unknown";
   push_enabled: boolean;
   push_slots: string[]; // local times "HH:mm", e.g. ["06:00","12:00","18:00"]
+  activity_notifications_enabled: boolean;
+  activity_task_created: boolean;
+  activity_note_created: boolean;
+  activity_task_completed: boolean;
+  activity_ai_tasks_prepared: boolean;
 }
 
 export interface NotificationItem {
@@ -166,6 +176,8 @@ export interface DemoUser {
   id: string;
   email: string;
   display_name: string;
+  avatar_url?: string | null;
+  avatar_path?: string | null;
 }
 
 export const DEFAULT_CATEGORIES: Array<Pick<Category, "name" | "icon" | "color">> = [
