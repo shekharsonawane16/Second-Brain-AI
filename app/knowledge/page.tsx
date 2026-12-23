@@ -1,18 +1,16 @@
 "use client";
 import { useMemo, useState } from "react";
 import {
-  Archive, ExternalLink, FolderKanban, Heart, Library, Link2, Pencil, Plus,
+  Archive, ExternalLink, FolderKanban, Heart, Library, Pencil, Plus,
   Search, Tag, Trash2, X
 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { SavedLink } from "@/lib/types";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { SiteFavicon } from "@/components/site-favicon";
+import { siteHostname } from "@/lib/favicon";
 import { cn, formatDateLabel } from "@/lib/utils";
-
-function domainOf(url: string): string {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
-}
 
 export default function KnowledgePage() {
   const {
@@ -29,6 +27,7 @@ export default function KnowledgePage() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return savedLinks
+      .filter((l) => !l.trashed_at)
       .filter((l) => (showArchived ? l.archived : !l.archived))
       .filter((l) => (favorites ? l.favorite : true))
       .filter((l) => (category === "all" ? true : l.category_id === category))
@@ -49,7 +48,7 @@ export default function KnowledgePage() {
       <PageHeader
         icon={Library}
         title="Knowledge Library"
-        subtitle={`${savedLinks.filter((l) => !l.archived).length} saved references · ${savedLinks.filter((l) => l.favorite).length} favourites`}
+        subtitle={`${savedLinks.filter((l) => !l.archived && !l.trashed_at).length} saved references · ${savedLinks.filter((l) => l.favorite && !l.trashed_at).length} favourites`}
         actions={<button onClick={openCreate} className="btn-primary flex items-center gap-1.5"><Plus size={15} /> Save link</button>}
       />
 
@@ -73,16 +72,16 @@ export default function KnowledgePage() {
         <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((link) => {
             const cat = categories.find((c) => c.id === link.category_id);
-            const project = projects.find((p) => p.id === link.project_id);
+            const project = projects.find((p) => p.id === link.project_id && !p.trashed_at);
             return (
               <div key={link.id} className="card card-hover flex h-full flex-col p-3.5">
                 <div className="flex items-start gap-2">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-300"><Link2 size={15} /></span>
+                  <SiteFavicon url={link.url} size={32} className="mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="line-clamp-2 text-sm font-semibold hover:text-indigo-300">{link.title}</a>
-                    <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{domainOf(link.url)}</p>
+                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="line-clamp-2 text-sm font-semibold hover:text-indigo-700 dark:hover:text-indigo-300">{link.title}</a>
+                    <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{siteHostname(link.url) || link.url}</p>
                   </div>
-                  <button onClick={() => updateSavedLink(link.id, { favorite: !link.favorite })} className={cn("shrink-0 rounded p-0.5", link.favorite ? "text-rose-400" : "text-muted-foreground hover:text-rose-400")} aria-label="Toggle favourite"><Heart size={13} className={link.favorite ? "fill-rose-400" : ""} /></button>
+                  <button onClick={() => updateSavedLink(link.id, { favorite: !link.favorite })} className={cn("shrink-0 rounded p-0.5", link.favorite ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400")} aria-label="Toggle favourite"><Heart size={13} className={link.favorite ? "fill-rose-600 dark:fill-rose-400" : ""} /></button>
                 </div>
                 {link.description && <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{link.description}</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
@@ -96,7 +95,7 @@ export default function KnowledgePage() {
                     <a href={link.url} target="_blank" rel="noopener noreferrer" className="btn-icon !p-1.5" aria-label="Open link"><ExternalLink size={12} /></a>
                     <button onClick={() => openEdit(link)} className="btn-icon !p-1.5" aria-label="Edit link"><Pencil size={12} /></button>
                     <button onClick={() => updateSavedLink(link.id, { archived: !link.archived })} className="btn-icon !p-1.5" aria-label="Archive link"><Archive size={12} /></button>
-                    <button onClick={() => { if (confirm(`Remove "${link.title}" from the library?`)) deleteSavedLink(link.id); }} className="btn-icon !p-1.5 hover:text-red-400" aria-label="Delete link"><Trash2 size={12} /></button>
+                    <button onClick={() => { if (confirm(`Move "${link.title}" to Trash? You can restore it later.`)) deleteSavedLink(link.id); }} className="btn-icon !p-1.5 hover:text-red-600 dark:hover:text-red-400" aria-label="Move link to Trash"><Trash2 size={12} /></button>
                   </div>
                 </div>
               </div>
@@ -176,7 +175,7 @@ function LinkForm({
           </select>
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="input" aria-label="Project">
             <option value="">No project</option>
-            {projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {projects.filter((p) => !p.archived && !p.trashed_at).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
         <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="tags, comma separated" className="input mt-2" />
