@@ -4,6 +4,7 @@ import { useStore } from "@/lib/store";
 import { compareByUrgency, deadlineLabel, daysRemaining } from "@/lib/priority";
 import { TaskRow } from "@/components/task-row";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { CalendarClock } from "lucide-react";
 
 export default function UpcomingPage() {
@@ -25,10 +26,7 @@ export default function UpcomingPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold">Upcoming</h1>
-        <p className="text-sm text-muted-foreground">Chronological view of the next 30 days.</p>
-      </div>
+      <PageHeader icon={CalendarClock} title="Upcoming" subtitle="Chronological view of the next 30 days." />
       {groups.length === 0 ? (
         <EmptyState icon={CalendarClock} title="No upcoming deadlines" body="Nothing due in the next 30 days. Future deadlines will appear here automatically." />
       ) : (
