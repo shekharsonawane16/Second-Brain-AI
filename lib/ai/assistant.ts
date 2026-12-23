@@ -81,6 +81,7 @@ export async function loadWorkspaceContext(sb: SupabaseClient, userId: string): 
       .select("id, title, content, note_type, tags, updated_at")
       .eq("user_id", userId)
       .eq("archived", false)
+      .is("trashed_at", null)
       .order("updated_at", { ascending: false })
       .limit(35),
     sb
@@ -88,6 +89,7 @@ export async function loadWorkspaceContext(sb: SupabaseClient, userId: string): 
       .select("id, title, url, description, tags")
       .eq("user_id", userId)
       .eq("archived", false)
+      .is("trashed_at", null)
       .order("created_at", { ascending: false })
       .limit(25),
     sb
@@ -95,6 +97,7 @@ export async function loadWorkspaceContext(sb: SupabaseClient, userId: string): 
       .select("id, name, status, description")
       .eq("user_id", userId)
       .eq("archived", false)
+      .is("trashed_at", null)
       .limit(30),
     sb
       .from("ai_inbox_items")
