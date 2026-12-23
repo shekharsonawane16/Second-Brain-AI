@@ -33,9 +33,10 @@ export async function GET(req: NextRequest) {
   const { data, error } = await query;
   if (error) {
     if (isMissingTable(error)) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration to enable connections.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "AI connections aren't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    console.error("AI relationships load failed", error);
+    return NextResponse.json({ ok: false, error: "Couldn't load AI connections. Please try again." }, { status: 500 });
   }
   const relations = (data || []) as RelationRow[];
   const ids = [...new Set(relations.flatMap((r) => [r.source_id, r.target_id]))];
