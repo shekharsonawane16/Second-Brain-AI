@@ -12,16 +12,16 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-3">
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex min-w-0 items-start gap-3.5">
         {Icon && (
-          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-card text-indigo-400">
-            <Icon size={19} />
+          <span className="icon-tile h-11 w-11">
+            <Icon size={20} />
           </span>
         )}
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight md:text-2xl">{title}</h1>
-          {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
+        <div className="min-w-0 pt-0.5">
+          <h1 className="page-title">{title}</h1>
+          {subtitle && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
