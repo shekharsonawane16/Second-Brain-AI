@@ -28,11 +28,11 @@ const STATUS_LABEL: Record<InboxStatus, string> = {
 };
 
 const STATUS_TONE: Record<InboxStatus, string> = {
-  queued: "bg-slate-500/10 text-slate-300 border-slate-500/25",
-  processing: "bg-indigo-500/10 text-indigo-300 border-indigo-500/25",
-  needs_review: "bg-amber-500/10 text-amber-300 border-amber-500/25",
-  approved: "bg-emerald-500/10 text-emerald-300 border-emerald-500/25",
-  failed: "bg-red-500/10 text-red-300 border-red-500/25",
+  queued: "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25",
+  processing: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25",
+  needs_review: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
+  approved: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+  failed: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25",
   archived: "bg-muted text-muted-foreground border-border"
 };
 
@@ -224,7 +224,7 @@ export default function InboxPage() {
       configured = Boolean(status?.configured);
     }
     if (!configured) {
-      pushToast({ kind: "info", title: "AI is not configured", body: "Add the server AI environment variables first." });
+      pushToast({ kind: "info", title: "AI features are temporarily unavailable", body: "Your capture is saved. You can process it once the service is back." });
       return;
     }
     await processItem(item);
@@ -348,10 +348,10 @@ export default function InboxPage() {
                 dragging ? "border-indigo-500 bg-indigo-500/10" : "border-border hover:border-indigo-500/40"
               )}
             >
-              <UploadCloud size={28} className="text-indigo-400" />
+              <UploadCloud size={28} className="text-indigo-700 dark:text-indigo-400" />
               <p className="mt-2 text-sm font-semibold">Drop a file here</p>
               <p className="mt-0.5 max-w-md text-xs text-muted-foreground">
-                PDF, DOCX, text, image or audio · up to 25 MB. Scanned PDFs are OCR&apos;d with Gemini when needed; images and audio are read by the configured AI models.
+                PDF, DOCX, text, image or audio · up to 25 MB. Scanned documents, images and audio are processed automatically when AI features are available.
               </p>
               <input
                 ref={fileRef}
@@ -382,7 +382,7 @@ export default function InboxPage() {
       </div>
 
       {loadError && (
-        <div className="card flex items-start gap-2 border-red-500/30 p-3 text-xs text-red-300">
+        <div className="card flex items-start gap-2 border-red-500/30 p-3 text-xs text-red-700 dark:text-red-300">
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           <span>{loadError}</span>
         </div>
@@ -407,7 +407,7 @@ export default function InboxPage() {
             return (
               <article key={item.id} className="card card-hover flex h-full flex-col p-3.5">
                 <div className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-300">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
                     <Icon size={15} />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -420,13 +420,13 @@ export default function InboxPage() {
                     </div>
                     <h3 className="mt-1.5 line-clamp-2 text-sm font-semibold leading-snug">{item.title}</h3>
                   </div>
-                  <button onClick={() => removeItem(item)} className="rounded p-1 text-muted-foreground hover:text-red-400" aria-label="Delete capture">
+                  <button onClick={() => removeItem(item)} className="rounded p-1 text-muted-foreground hover:text-red-600 dark:hover:text-red-400" aria-label="Delete capture">
                     <Trash2 size={13} />
                   </button>
                 </div>
                 <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted-foreground">{preview}</p>
                 {item.error && item.status === "failed" && (
-                  <p className="mt-2 rounded-lg border border-red-500/25 bg-red-500/5 p-2 text-[11px] text-red-300">{item.error}</p>
+                  <p className="mt-2 rounded-lg border border-red-500/25 bg-red-500/5 p-2 text-[11px] text-red-700 dark:text-red-300">{item.error}</p>
                 )}
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
                   {item.extracted && (
@@ -617,7 +617,7 @@ function ReviewPanel({
         const task = extraction.tasks[index];
         if (!task) continue;
         const category = categories.find((c) => c.name.toLowerCase() === (task.category_hint || "").toLowerCase());
-        const project = projects.find((p) => p.name.toLowerCase() === (task.project_hint || "").toLowerCase());
+        const project = projects.find((p) => !p.trashed_at && p.name.toLowerCase() === (task.project_hint || "").toLowerCase());
         createTask({
           title: task.title,
           description: task.description || "",
@@ -731,14 +731,14 @@ function ReviewPanel({
             <p className="mt-1 truncate text-xs text-muted-foreground">{item.original_name || item.source_url || "Pasted text"}</p>
           </div>
           <button onClick={() => saveReview("archived")} disabled={saving} className="btn-icon" aria-label="Archive capture"><Archive size={15} /></button>
-          <button onClick={remove} className="btn-icon text-red-400" aria-label="Delete capture"><Trash2 size={15} /></button>
+          <button onClick={remove} className="btn-icon text-red-700 dark:text-red-400" aria-label="Delete capture"><Trash2 size={15} /></button>
           <button onClick={onClose} className="btn-icon" aria-label="Close review"><X size={16} /></button>
         </div>
 
         {!extraction ? (
           <div className="p-6">
             <div className="card border-amber-500/25 bg-amber-500/5 p-4 text-sm">
-              <p className="font-semibold text-amber-300">No extraction yet</p>
+              <p className="font-semibold text-amber-700 dark:text-amber-300">No extraction yet</p>
               <p className="mt-1 text-muted-foreground">{item.error || "Process this capture to extract tasks and notes."}</p>
               <button onClick={onRetry} disabled={!aiStatus?.configured || processing} className="btn-primary mt-3 flex items-center gap-1.5 text-xs">
                 {processing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
@@ -751,7 +751,7 @@ function ReviewPanel({
           <div className="space-y-5 p-4">
             {extraction.warnings.length > 0 && (
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
-                <p className="flex items-center gap-1.5 font-semibold text-amber-300"><AlertTriangle size={13} /> Review notes</p>
+                <p className="flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-300"><AlertTriangle size={13} /> Review notes</p>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
                   {extraction.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
                 </ul>
@@ -769,7 +769,7 @@ function ReviewPanel({
 
             <section>
               <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-1.5 text-sm font-semibold"><CheckCircle2 size={15} className="text-indigo-400" /> Suggested tasks ({extraction.tasks.length})</h2>
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold"><CheckCircle2 size={15} className="text-indigo-700 dark:text-indigo-400" /> Suggested tasks ({extraction.tasks.length})</h2>
                 <span className="text-[10px] text-muted-foreground">Priority is always set by the app&apos;s deadline engine</span>
               </div>
               {extraction.tasks.length === 0 ? (
@@ -813,7 +813,7 @@ function ReviewPanel({
                                 className="input mt-1"
                               >
                                 <option value="">No project</option>
-                                {projects.filter((project) => !project.archived).map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}
+                                {projects.filter((project) => !project.archived && !project.trashed_at).map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}
                               </select>
                             </label>
                             <label className="text-[10px] text-muted-foreground">Tags
@@ -824,7 +824,7 @@ function ReviewPanel({
                             </label>
                           </div>
                           {task.deadline_date && task.deadline_source_text && (
-                            <p className="text-[10px] text-emerald-400">Deadline sourced from: “{task.deadline_source_text}”</p>
+                            <p className="text-[10px] text-emerald-700 dark:text-emerald-400">Deadline sourced from: “{task.deadline_source_text}”</p>
                           )}
                           {!task.deadline_date && (
                             <p className="text-[10px] text-muted-foreground">No explicit deadline was found. Leave empty unless you want to add one.</p>
@@ -838,7 +838,7 @@ function ReviewPanel({
             </section>
 
             <section>
-              <h2 className="flex items-center gap-1.5 text-sm font-semibold"><FileText size={15} className="text-cyan-400" /> Suggested notes ({extraction.notes.length})</h2>
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold"><FileText size={15} className="text-cyan-700 dark:text-cyan-400" /> Suggested notes ({extraction.notes.length})</h2>
               {extraction.notes.length === 0 ? (
                 <p className="mt-2 text-xs text-muted-foreground">No standalone note was suggested.</p>
               ) : (
@@ -896,7 +896,7 @@ function ReviewPanel({
 
             {relationships.length > 0 && (
               <section>
-                <h2 className="flex items-center gap-1.5 text-sm font-semibold"><Link2 size={15} className="text-violet-400" /> Suggested connections</h2>
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold"><Link2 size={15} className="text-violet-700 dark:text-violet-400" /> Suggested connections</h2>
                 <div className="mt-2 space-y-1.5">
                   {relationships.map((relationship) => (
                     <div key={relationship.id} className="rounded-xl border p-3 text-xs">
@@ -905,10 +905,10 @@ function ReviewPanel({
                           <p className="font-semibold">Related to: {relationship.target_title}</p>
                           <p className="mt-0.5 text-muted-foreground">{relationship.reason || "The AI found a possible connection."}</p>
                         </div>
-                        <button onClick={() => updateRelationship(relationship, "accepted")} className="btn-icon !p-1.5 text-emerald-400" aria-label="Accept connection"><Check size={13} /></button>
+                        <button onClick={() => updateRelationship(relationship, "accepted")} className="btn-icon !p-1.5 text-emerald-700 dark:text-emerald-400" aria-label="Accept connection"><Check size={13} /></button>
                         <button onClick={() => updateRelationship(relationship, "rejected")} className="btn-icon !p-1.5 text-muted-foreground" aria-label="Reject connection"><X size={13} /></button>
                       </div>
-                      <a href={relationship.target_href} className="mt-2 inline-flex items-center gap-1 text-[10px] text-indigo-400 hover:underline">
+                      <a href={relationship.target_href} className="mt-2 inline-flex items-center gap-1 text-[10px] text-indigo-700 dark:text-indigo-400 hover:underline">
                         Open <ExternalLink size={10} />
                       </a>
                     </div>
@@ -931,7 +931,7 @@ function ReviewPanel({
               </div>
             )}
             {item.status === "approved" && (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs text-emerald-300">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs text-emerald-700 dark:text-emerald-300">
                 This capture is approved. You can still archive or delete it.
               </div>
             )}
@@ -969,12 +969,12 @@ function SourcePreview({
             <audio controls src={previewUrl} className="w-full" />
           )}
           {previewUrl && (item.source_type === "pdf" || item.source_type === "document") && (
-            <a href={previewUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-indigo-400 hover:underline">
+            <a href={previewUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline">
               Open original file <ExternalLink size={11} />
             </a>
           )}
           {item.source_url && (
-            <a href={item.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-indigo-400 hover:underline">
+            <a href={item.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline">
               Open original page <ExternalLink size={11} />
             </a>
           )}
