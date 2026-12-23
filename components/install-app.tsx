@@ -132,7 +132,7 @@ export function InstallAppButton({
       ) : (
         <button
           onClick={start}
-          className={cn("mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-indigo-300 hover:bg-muted", className)}
+          className={cn("mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-indigo-700 hover:bg-muted dark:text-indigo-300", className)}
         >
           <Download size={14} /> Download app
         </button>
@@ -158,20 +158,20 @@ export function InstallAppButton({
               </button>
             ) : ios ? (
               <ol className="space-y-2 text-xs text-muted-foreground">
-                <li className="flex items-center gap-2 rounded-lg border p-2"><Share size={15} className="shrink-0 text-indigo-300" />Tap the <strong>Share</strong> button in Safari</li>
-                <li className="flex items-center gap-2 rounded-lg border p-2"><Smartphone size={15} className="shrink-0 text-indigo-300" />Choose <strong>Add to Home Screen</strong></li>
-                <li className="flex items-center gap-2 rounded-lg border p-2"><Check size={15} className="shrink-0 text-emerald-400" />Tap <strong>Add</strong> — Second Brain AI appears on your home screen</li>
+                <li className="flex items-center gap-2 rounded-lg border p-2"><Share size={15} className="shrink-0 text-indigo-700 dark:text-indigo-300" />Tap the <strong>Share</strong> button in Safari</li>
+                <li className="flex items-center gap-2 rounded-lg border p-2"><Smartphone size={15} className="shrink-0 text-indigo-700 dark:text-indigo-300" />Choose <strong>Add to Home Screen</strong></li>
+                <li className="flex items-center gap-2 rounded-lg border p-2"><Check size={15} className="shrink-0 text-emerald-700 dark:text-emerald-400" />Tap <strong>Add</strong> — Second Brain AI appears on your home screen</li>
               </ol>
             ) : (
               <ol className="space-y-2 text-xs text-muted-foreground">
-                <li className="flex items-center gap-2 rounded-lg border p-2"><Smartphone size={15} className="shrink-0 text-indigo-300" />Open <strong>{typeof window !== "undefined" ? window.location.host : "this site"}</strong> on your phone</li>
-                <li className="flex items-center gap-2 rounded-lg border p-2"><MoreVertical size={15} className="shrink-0 text-indigo-300" />Chrome menu <strong>⋮ → Install app</strong> (or <strong>Add to Home screen</strong>)</li>
-                <li className="flex items-center gap-2 rounded-lg border p-2"><Check size={15} className="shrink-0 text-emerald-400" />Confirm — Second Brain AI opens full screen like an app</li>
+                <li className="flex items-center gap-2 rounded-lg border p-2"><Smartphone size={15} className="shrink-0 text-indigo-700 dark:text-indigo-300" />Open <strong>{typeof window !== "undefined" ? window.location.host : "this site"}</strong> on your phone</li>
+                <li className="flex items-center gap-2 rounded-lg border p-2"><MoreVertical size={15} className="shrink-0 text-indigo-700 dark:text-indigo-300" />Chrome menu <strong>⋮ → Install app</strong> (or <strong>Add to Home screen</strong>)</li>
+                <li className="flex items-center gap-2 rounded-lg border p-2"><Check size={15} className="shrink-0 text-emerald-700 dark:text-emerald-400" />Confirm — Second Brain AI opens full screen like an app</li>
               </ol>
             )}
 
             <button onClick={copyLink} className="btn-ghost mt-3 flex w-full items-center justify-center gap-2 rounded-lg border py-2 text-xs">
-              {copied ? <Check size={14} className="text-emerald-400" /> : <Share size={14} />}
+              {copied ? <Check size={14} className="text-emerald-700 dark:text-emerald-400" /> : <Share size={14} />}
               {copied ? "Link copied" : "Copy link to open on my phone"}
             </button>
             <p className="mt-2 text-center text-[10px] text-muted-foreground">Android, iPhone and desktop install supported. No app store needed.</p>
