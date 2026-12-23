@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
     }
     await logAiUsage(sb, user.id, "assistant_chat", null, "error", error instanceof Error ? error.message : "failed");
     if (isMissingTable(error as { code?: string; message?: string })) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration to use the assistant.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "AI features aren't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
     return aiErrorResponse(error);
   }
