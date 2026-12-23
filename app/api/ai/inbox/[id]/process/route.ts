@@ -10,6 +10,9 @@ import {
   requireAiUser
 } from "@/lib/ai/server";
 import type { AiMeta } from "@/lib/ai/provider";
+import { aiTasksPreparedDedupeKey, buildActivityMessage } from "@/lib/activity-notifications";
+import { dispatchActivityEvent } from "@/lib/push-activity-server";
+import { getAdminClient } from "@/lib/server-auth";
 import { nowISO, uid } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -38,9 +41,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     .maybeSingle();
   if (readError) {
     if (isMissingTable(readError)) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Your inbox isn't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
-    return NextResponse.json({ ok: false, error: readError.message }, { status: 500 });
+    console.error("AI inbox process load failed", readError);
+    return NextResponse.json({ ok: false, error: "Couldn't open that inbox item. Please try again." }, { status: 500 });
   }
   if (!item) return NextResponse.json({ ok: false, error: "Capture not found." }, { status: 404 });
   if (item.status === "processing") {
@@ -121,9 +125,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     await setStage("extracting");
     const [noteRows, taskRows, linkRows] = await Promise.all([
-      sb.from("notes").select("id, title").eq("user_id", user.id).eq("archived", false).order("updated_at", { ascending: false }).limit(50),
+      sb.from("notes").select("id, title").eq("user_id", user.id).eq("archived", false).is("trashed_at", null).order("updated_at", { ascending: false }).limit(50),
       sb.from("tasks").select("id, title").eq("user_id", user.id).is("trashed_at", null).eq("archived", false).order("updated_at", { ascending: false }).limit(50),
-      sb.from("saved_links").select("id, title").eq("user_id", user.id).eq("archived", false).order("created_at", { ascending: false }).limit(40)
+      sb.from("saved_links").select("id, title").eq("user_id", user.id).eq("archived", false).is("trashed_at", null).order("created_at", { ascending: false }).limit(40)
     ]);
     const known: KnownItem[] = [
       ...((noteRows.data || []) as Array<{ id: string; title: string }>).map((row) => ({ type: "note" as const, id: row.id, title: row.title })),
@@ -199,6 +203,33 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       .eq("id", jobId)
       .eq("user_id", user.id);
     await logAiUsage(sb, user.id, "inbox_extract", meta, "success");
+
+    if (extraction.tasks.length > 0) {
+      try {
+        const admin = getAdminClient();
+        if (admin) {
+          const itemTitle =
+            (updated as { title?: string } | null)?.title || item.title || sourceTitle || "your capture";
+          const result = await dispatchActivityEvent({
+            admin,
+            userId: user.id,
+            event: "ai_tasks_prepared",
+            dedupeKey: aiTasksPreparedDedupeKey(item.id),
+            payload: buildActivityMessage({
+              event: "ai_tasks_prepared",
+              itemId: item.id,
+              title: itemTitle,
+              taskCount: extraction.tasks.length
+            })
+          });
+          if (!result.ok && result.skipped) {
+            console.warn("[ai] activity notification skipped", result.skipped);
+          }
+        }
+      } catch (pushError) {
+        console.warn("[ai] activity notification failed", pushError instanceof Error ? pushError.message : "unknown");
+      }
+    }
 
     return NextResponse.json({ ok: true, item: updated });
   } catch (error) {
