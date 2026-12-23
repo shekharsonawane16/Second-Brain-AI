@@ -5,6 +5,7 @@ import { AlertCircle, Brain, CalendarClock, CloudOff, LineChart, Loader2, Shield
 import { useStore } from "@/lib/store";
 import { InstallAppButton } from "@/components/install-app";
 import { isSupabaseConfigured } from "@/lib/supabase";
+import { describeAuthError, readOAuthCallbackError, stripOAuthCallbackError } from "@/lib/auth-errors";
 import { BRAND } from "@/lib/brand";
 
 const FEATURES = [
@@ -29,6 +30,14 @@ export default function LoginPage() {
   useEffect(() => {
     if (!authLoading && user) router.replace("/");
   }, [authLoading, user, router]);
+
+  useEffect(() => {
+    const oauthError = readOAuthCallbackError(window.location.search, window.location.hash);
+    if (!oauthError) return;
+    setError(describeAuthError(oauthError.error, oauthError.description, oauthError.code));
+    const cleaned = stripOAuthCallbackError(window.location.search, window.location.hash);
+    window.history.replaceState({}, "", `${window.location.pathname}${cleaned.search}${cleaned.hash}`);
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -73,7 +82,7 @@ export default function LoginPage() {
 
           <h1 className="mt-8 text-4xl font-bold leading-[1.15] tracking-tight">
             One calm place for<br />
-            <span className="bg-gradient-to-r from-indigo-300 via-violet-300 to-sky-300 bg-clip-text text-transparent">everything you need to remember.</span>
+            <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-600 bg-clip-text text-transparent dark:from-indigo-300 dark:via-violet-300 dark:to-sky-300">everything you need to remember.</span>
           </h1>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
             Capture what matters, organise your responsibilities and let deadlines decide what deserves attention next.
@@ -82,7 +91,7 @@ export default function LoginPage() {
           <ul className="mt-8 grid gap-3 sm:grid-cols-2">
             {FEATURES.map((f) => (
               <li key={f.title} className="surface rounded-xl p-3.5">
-                <f.icon size={16} className="text-indigo-400" />
+                <f.icon size={16} className="text-indigo-700 dark:text-indigo-400" />
                 <p className="mt-2 text-[13px] font-semibold">{f.title}</p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{f.body}</p>
               </li>
@@ -90,7 +99,7 @@ export default function LoginPage() {
           </ul>
 
           <div className="mt-8 flex items-center gap-2 text-[11px] text-muted-foreground">
-            <ShieldCheck size={13} className="text-emerald-400" />
+            <ShieldCheck size={13} className="text-emerald-700 dark:text-emerald-400" />
             Your data is private to your account. Sync is encrypted in transit.
           </div>
         </section>
@@ -106,20 +115,20 @@ export default function LoginPage() {
           </div>
 
           <div className="mb-1 flex items-center gap-2">
-            <Brain size={17} className="text-indigo-400" />
+            <Brain size={17} className="text-indigo-700 dark:text-indigo-400" />
             <h2 className="text-lg font-bold tracking-tight">{mode === "in" ? "Welcome back" : "Create your space"}</h2>
           </div>
           <p className="text-[12px] leading-relaxed text-muted-foreground">
             {isSupabaseConfigured
               ? "Sign in to sync tasks across your devices."
-              : "Local demo mode — data stays in this browser. Add Supabase keys in .env.local for cloud sync."}
+              : "Your data stays private in this browser. Sync isn't available right now."}
           </p>
 
           <button
             type="button"
             onClick={onGoogle}
             disabled={googleBusy || !isSupabaseConfigured}
-            title={isSupabaseConfigured ? "Continue with Google" : "Google sign-in needs Supabase keys"}
+            title={isSupabaseConfigured ? "Continue with Google" : "Google sign-in isn't available here"}
             className="mt-5 flex w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium transition hover:border-indigo-400/60 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
           >
             {googleBusy ? (
@@ -160,7 +169,7 @@ export default function LoginPage() {
               <input
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={isSupabaseConfigured ? "At least 6 characters" : "optional in local mode"}
+                placeholder={isSupabaseConfigured ? "At least 6 characters" : "Optional here"}
                 type="password"
                 className="input mt-1"
                 autoComplete={mode === "in" ? "current-password" : "new-password"}
@@ -168,13 +177,13 @@ export default function LoginPage() {
             </label>
 
             {error && (
-              <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300">
+              <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-700 dark:text-red-300">
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span className="break-words">{error}</span>
               </div>
             )}
             {notice && (
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-xs text-emerald-300">{notice}</div>
+              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-xs text-emerald-700 dark:text-emerald-300">{notice}</div>
             )}
 
             <button disabled={busy} className="btn-primary flex w-full items-center justify-center gap-2">
@@ -186,8 +195,8 @@ export default function LoginPage() {
           <div className="mt-3"><InstallAppButton variant="login" /></div>
           <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
             {isSupabaseConfigured
-              ? "Secured by Supabase Auth. If sign-up asks you to confirm your email, do that before signing in."
-              : "Local mode stores data in this browser only. Nothing is uploaded."}
+              ? "Your sign-in is secure. If sign-up asks you to confirm your email, do that before signing in."
+              : "This browser keeps your data on this device only. Nothing is uploaded."}
           </p>
         </div>
       </div>
