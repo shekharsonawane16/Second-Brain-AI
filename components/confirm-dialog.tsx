@@ -37,11 +37,11 @@ export function ConfirmDialog({
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" onMouseDown={onCancel}>
       <div className="card scale-in w-full max-w-sm p-5 shadow-soft" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-3">
-          <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone === "danger" ? "bg-red-500/15 text-red-400" : "bg-indigo-500/15 text-indigo-400"}`}>
+          <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone === "danger" ? "bg-red-500/15 text-red-700 dark:text-red-400" : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400"}`}>
             <AlertTriangle size={18} />
           </span>
           <div className="min-w-0">
-            <h2 id="confirm-title" className="text-base font-semibold">{title}</h2>
+            <h2 id="confirm-title" className="text-base font-semibold text-foreground">{title}</h2>
             {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
           </div>
         </div>
