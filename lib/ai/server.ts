@@ -25,7 +25,7 @@ export async function requireAiUser(req: NextRequest): Promise<AuthResult> {
     return {
       ok: false,
       response: NextResponse.json(
-        { ok: false, error: "Cloud mode is required for AI features. Add Supabase environment variables." },
+        { ok: false, error: "AI features are currently unavailable. Please try again shortly." },
         { status: 503 }
       )
     };
@@ -103,15 +103,16 @@ export async function logAiUsage(
 
 export function aiErrorResponse(error: unknown): NextResponse {
   if (error instanceof DatabaseMigrationError) {
-    return NextResponse.json({ ok: false, error: error.message, code: error.code }, { status: 503 });
+    console.error("[ai] database setup error", error.message);
+    return NextResponse.json(
+      { ok: false, error: "AI features are temporarily unavailable. Please try again later.", code: error.code },
+      { status: 503 }
+    );
   }
   if (error instanceof AiNotConfiguredError) {
+    console.error("[ai] service not ready", error.message);
     return NextResponse.json(
-      {
-        ok: false,
-        error: "AI is not configured. Add AI_API_KEY, AI_BASE_URL and AI_MODEL to the server environment.",
-        code: error.code
-      },
+      { ok: false, error: "AI features are temporarily unavailable. Your content is safe and saved.", code: "AI_UNAVAILABLE" },
       { status: 503 }
     );
   }
@@ -122,11 +123,35 @@ export function aiErrorResponse(error: unknown): NextResponse {
     );
   }
   if (error instanceof AiRequestError) {
-    return NextResponse.json({ ok: false, error: error.message, code: error.code }, { status: Math.min(599, Math.max(400, error.status)) });
+    console.warn("[ai] request error", error.code, error.status, error.message);
+    const status = Math.min(599, Math.max(400, error.status));
+    const safeMessages: Record<string, string> = {
+      AI_BAD_URL: "Enter a valid public web address.",
+      AI_BLOCKED_URL: "That address cannot be imported for security reasons.",
+      AI_URL_FETCH: "That page could not be reached. Check the link and try again.",
+      AI_URL_TYPE: "Only public web pages and plain-text links can be imported.",
+      AI_URL_SIZE: "That page is too large to import (5 MB maximum).",
+      AI_FILE_SIZE: "That file is larger than the 25 MB upload limit.",
+      AI_FILE_TYPE: "That file type is not supported. Upload a PDF, DOCX, text, image or audio file.",
+      AI_FILE_READ: "The file could not be read. Please upload it again.",
+      AI_NO_READABLE_TEXT: "No readable text was found in that file. Try a clearer scan or upload images instead.",
+      AI_PDF_OCR_SIZE: "This scanned PDF is too large. Split it into smaller files (18 MB maximum).",
+      AI_RATE_LIMITED: "You're sending requests too quickly. Wait a moment and try again.",
+      AI_DAILY_LIMIT: "You've reached today's AI usage limit. Try again tomorrow."
+    };
+    const safe = error.code ? safeMessages[error.code] : undefined;
+    const fallback = status === 429
+      ? "You're sending requests too quickly. Wait a moment and try again."
+      : status >= 500
+        ? "AI features are temporarily unavailable. Your content is safe; please try again."
+        : "That request could not be completed. Check the input and try again.";
+    return NextResponse.json({ ok: false, error: safe || fallback, code: error.code || "AI_REQUEST_FAILED" }, { status });
   }
-  const message = error instanceof Error ? error.message : "Unexpected AI error.";
   console.error("[ai]", error);
-  return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  return NextResponse.json(
+    { ok: false, error: "AI features are temporarily unavailable. Your content is safe; please try again." },
+    { status: 500 }
+  );
 }
 
 export function parseBoolean(value: unknown): boolean {
