@@ -19,11 +19,17 @@ import type {
 } from "./types";
 import { DEFAULT_CATEGORIES } from "./types";
 import { calculatePriority, compareByUrgency, todayString } from "./priority";
+import { describeAuthError } from "./auth-errors";
+import { resolveGoogleSignInRedirectUrl } from "./app-url";
 import { getSupabaseBrowser, isSupabaseConfigured } from "./supabase";
 import type { Session } from "@supabase/supabase-js";
 import { nowISO, uid } from "./utils";
 import type { TaskFormValues } from "./validation";
 import { markdownToPlainText } from "./markdown";
+import { syncTaskToGoogleCalendar } from "./calendar-client";
+import { triggerActivityNotification } from "./activity-client";
+import { AVATAR_BUCKET, AVATAR_SIGNED_URL_TTL, avatarObjectPath, validateAvatarFile } from "./avatar";
+import { canPurgeFromTrash } from "./trash";
 
 const OPTIONAL_TABLES = new Set(["projects", "notes", "saved_links", "focus_sessions"]);
 
@@ -56,10 +62,22 @@ const DEFAULT_NOTIF: NotificationPrefs = {
   overdue_alerts: true,
   permission: typeof Notification !== "undefined" ? Notification.permission : "unknown",
   push_enabled: true,
-  push_slots: ["06:00", "12:00", "18:00"]
+  push_slots: ["06:00", "12:00", "18:00"],
+  activity_notifications_enabled: true,
+  activity_task_created: true,
+  activity_note_created: true,
+  activity_task_completed: true,
+  activity_ai_tasks_prepared: true
 };
 
-export interface Toast { id: string; title: string; body?: string; kind: "success" | "error" | "info"; }
+export interface Toast {
+  id: string;
+  title: string;
+  body?: string;
+  kind: "success" | "error" | "info";
+  actionLabel?: string;
+  onAction?: () => void;
+}
 
 export interface AuthResult { error: string | null; notice?: string }
 
@@ -135,11 +153,13 @@ interface Store {
     target_date?: string | null;
   }) => Project;
   updateProject: (id: string, patch: Partial<Project>) => void;
-  deleteProject: (id: string) => void;
+  deleteProject: (id: string, permanent?: boolean) => void;
+  restoreProject: (id: string) => void;
   // smart notes
   createSmartNote: (v?: Partial<Pick<Note, "title" | "content" | "note_type" | "category_id" | "project_id" | "tags" | "linked_task_id">>) => Note;
   updateSmartNote: (id: string, patch: Partial<Note>) => void;
-  deleteSmartNote: (id: string) => void;
+  deleteSmartNote: (id: string, permanent?: boolean) => void;
+  restoreSmartNote: (id: string) => void;
   convertNoteToTask: (noteId: string, v: Partial<TaskFormValues>) => Task | null;
   // knowledge links
   createSavedLink: (v: {
@@ -151,7 +171,12 @@ interface Store {
     tags?: string[];
   }) => SavedLink;
   updateSavedLink: (id: string, patch: Partial<SavedLink>) => void;
-  deleteSavedLink: (id: string) => void;
+  deleteSavedLink: (id: string, permanent?: boolean) => void;
+  restoreSavedLink: (id: string) => void;
+  emptyTrash: () => void;
+  // profile
+  uploadAvatar: (file: File) => Promise<{ ok: boolean; error?: string }>;
+  removeAvatar: () => Promise<{ ok: boolean; error?: string }>;
   // focus
   recordFocusSession: (v: {
     task_id: string | null;
@@ -181,8 +206,8 @@ function load<T>(key: string, fallback: T): T {
     return JSON.parse(raw) as T;
   } catch { return fallback; }
 }
-function save(key: string, val: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* quota */ }
+function save(key: string, val: unknown): boolean {
+  try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch { return false; }
 }
 
 function slugify(s: string): string {
@@ -196,6 +221,20 @@ function nameFromMeta(meta: Record<string, unknown> | undefined, email?: string 
     (v) => typeof v === "string" && v.trim()
   ) as string | undefined;
   return cand ? cand.trim() : email?.split("@")[0] || "there";
+}
+
+type SbClient = NonNullable<ReturnType<typeof getSupabaseBrowser>>;
+
+async function loadAvatarFields(sb: SbClient, userId: string): Promise<{ avatar_path: string | null; avatar_url: string | null }> {
+  try {
+    const { data } = await sb.from("profiles").select("*").eq("id", userId).maybeSingle();
+    const path = typeof data?.avatar_path === "string" && data.avatar_path ? data.avatar_path : null;
+    if (!path) return { avatar_path: null, avatar_url: null };
+    const { data: signed } = await sb.storage.from(AVATAR_BUCKET).createSignedUrl(path, AVATAR_SIGNED_URL_TTL);
+    return { avatar_path: path, avatar_url: signed?.signedUrl ?? null };
+  } catch {
+    return { avatar_path: null, avatar_url: null };
+  }
 }
 
 // Deterministic IDs: the same default section gets the same primary key on
@@ -242,7 +281,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const pushToast = useCallback((t: Omit<Toast, "id">) => {
     const id = uid("toast");
     setToasts((p) => [...p.slice(-3), { ...t, id }]);
-    setTimeout(() => setToasts((p) => p.filter((x) => x.id !== id)), 4200);
+    setTimeout(() => setToasts((p) => p.filter((x) => x.id !== id)), t.actionLabel ? 12000 : 4200);
   }, []);
   const dismissToast = useCallback((id: string) => setToasts((p) => p.filter((x) => x.id !== id)), []);
 
@@ -253,27 +292,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       const sb = getSupabaseBrowser();
       if (sb) {
+        const applyUser = (base: DemoUser) => {
+          uidRef.current = base.id;
+          setUser(base);
+          void loadAvatarFields(sb, base.id).then((fields) => {
+            if (uidRef.current !== base.id) return;
+            setUser((cur) => (cur && cur.id === base.id ? { ...cur, ...fields } : cur));
+          });
+        };
         const { data } = await sb.auth.getSession();
         const su = data.session?.user;
         if (su) {
-          const u: DemoUser = {
+          applyUser({
             id: su.id,
             email: su.email ?? "user@taskflow.app",
             display_name: nameFromMeta(su.user_metadata, su.email)
-          };
-          uidRef.current = u.id;
-          setUser(u);
+          });
         }
         sb.auth.onAuthStateChange((_ev: string, session: Session | null) => {
           const su2 = session?.user;
           if (su2) {
-            const u: DemoUser = {
+            applyUser({
               id: su2.id,
               email: su2.email ?? "user@taskflow.app",
               display_name: nameFromMeta(su2.user_metadata, su2.email)
-            };
-            uidRef.current = u.id;
-            setUser(u);
+            });
           } else {
             setUser(null);
             uidRef.current = null;
@@ -490,7 +533,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             daily_summary: prefRow.daily_summary ?? prev.daily_summary,
             overdue_alerts: prefRow.overdue_alerts ?? prev.overdue_alerts,
             push_enabled: prefRow.push_enabled ?? prev.push_enabled,
-            push_slots: prefRow.push_slots ?? prev.push_slots
+            push_slots: prefRow.push_slots ?? prev.push_slots,
+            activity_notifications_enabled:
+              prefRow.activity_notifications_enabled ?? prev.activity_notifications_enabled,
+            activity_task_created: prefRow.activity_task_created ?? prev.activity_task_created,
+            activity_note_created: prefRow.activity_note_created ?? prev.activity_note_created,
+            activity_task_completed: prefRow.activity_task_completed ?? prev.activity_task_completed,
+            activity_ai_tasks_prepared:
+              prefRow.activity_ai_tasks_prepared ?? prev.activity_ai_tasks_prepared
           }));
         }
       } catch (e) {
@@ -529,7 +579,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updated_at: new Date().toISOString()
       };
       sb.from("notification_preferences")
-        .upsert({ ...base, push_enabled: notifPrefs.push_enabled, push_slots: notifPrefs.push_slots })
+        .upsert({
+          ...base,
+          push_enabled: notifPrefs.push_enabled,
+          push_slots: notifPrefs.push_slots,
+          activity_notifications_enabled: notifPrefs.activity_notifications_enabled,
+          activity_task_created: notifPrefs.activity_task_created,
+          activity_note_created: notifPrefs.activity_note_created,
+          activity_task_completed: notifPrefs.activity_task_completed,
+          activity_ai_tasks_prepared: notifPrefs.activity_ai_tasks_prepared
+        })
         .then(({ error }) => {
           if (!error) return;
           // push_* columns may not be migrated yet — keep the base prefs in sync anyway
@@ -642,9 +701,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // ── supabase write-through helper ────────────────────────
   // Failures are surfaced to the user instead of being swallowed; the local
   // copy is kept so nothing is lost, and it is re-synced on the next load.
-  const sbWrite = useCallback(async (table: string, op: "upsert" | "delete", row?: Record<string, unknown>, id?: string) => {
+  const sbWrite = useCallback(async (table: string, op: "upsert" | "delete", row?: Record<string, unknown>, id?: string): Promise<boolean> => {
     const sb = getSupabaseBrowser();
-    if (!sb || !user) return;
+    if (!sb || !user) return false;
     try {
       if (op === "upsert" && row) {
         let { error } = await sb.from(table).upsert(row);
@@ -654,7 +713,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const retry = await sb.from(table).upsert({ ...row, category_id: null });
           if (!retry.error) {
             pushToast({ kind: "info", title: "Task saved", body: "Its section was not in the cloud yet, so it was saved without one." });
-            return;
+            return true;
           }
           error = retry.error;
         }
@@ -662,37 +721,117 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const missing = ["42P01", "PGRST205", "42703", "PGRST204"].includes(error.code || "");
           if (OPTIONAL_TABLES.has(table) && missing) {
             console.warn(`[taskflow] ${table} is not migrated yet; saved locally only.`);
-            return;
+            return false;
           }
           if (table === "tasks" && error.code === "PGRST204") {
             const legacy = { ...row };
             delete legacy.project_id;
             delete legacy.source_note_id;
+            delete legacy.google_event_id;
+            delete legacy.google_event_synced_at;
             const retry = await sb.from(table).upsert(legacy);
             if (!retry.error) {
-              pushToast({ kind: "info", title: "Task saved", body: "Run the Prompt 2 migration to enable projects and note links in the cloud." });
-              return;
+              pushToast({ kind: "info", title: "Task saved", body: "Saved on this device. Project and note links will sync once cloud updates finish." });
+              return true;
             }
           }
           console.error(`[taskflow] ${table} write failed`, error);
-          pushToast({ kind: "error", title: "Cloud save failed", body: `${table}: ${error.message}. Your change is kept locally and will retry.` });
+          pushToast({ kind: "error", title: "Couldn't sync your change", body: "Saved on this device. We'll retry automatically." });
+          return false;
         }
+        return true;
       } else if (op === "delete" && id) {
         const { error } = await sb.from(table).delete().eq("id", id).eq("user_id", user.id);
         if (error) {
           if (OPTIONAL_TABLES.has(table) && ["42P01", "PGRST205", "42703", "PGRST204"].includes(error.code || "")) {
             console.warn(`[taskflow] ${table} is not migrated yet; removed locally only.`);
-            return;
+            return false;
           }
           console.error(`[taskflow] ${table} delete failed`, error);
-          pushToast({ kind: "error", title: "Cloud delete failed", body: error.message });
+          pushToast({ kind: "error", title: "Couldn't sync this removal", body: "Removed here. We'll retry automatically." });
+          return false;
         }
+        return true;
       }
+      return false;
     } catch (e) {
       console.error(`[taskflow] ${table} network error`, e);
-      pushToast({ kind: "error", title: "Cloud unavailable", body: "Change kept locally; it will retry when you are back online." });
+      pushToast({ kind: "error", title: "Connection issue", body: "Your change is saved here and will retry when you're back online." });
+      return false;
     }
   }, [user, pushToast]);
+
+  // ── Google Calendar sync (only when cloud-mode + connected) ──
+  // Requests are serialized so rapid edits/creates cannot race. The server
+  // reads the task and connection from Supabase, verifies event ownership and
+  // reuses both the stored event id and a deterministic insertion id.
+  const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const syncGoogleRef = useRef<(task: Task, action?: "upsert" | "delete") => void>(() => {});
+  const syncGoogle = useCallback((task: Task, action: "upsert" | "delete" = "upsert") => {
+    if (!isSupabaseConfigured || !user) return;
+    syncQueueRef.current = syncQueueRef.current
+      .then(async () => {
+        const res = await syncTaskToGoogleCalendar(task, action);
+        if (!res) return;
+        if (!res.ok) {
+          console.warn("[calendar] sync failed", res.error);
+          pushToast({
+            kind: "error",
+            title: "Google Calendar sync failed",
+            body: `${task.title}: ${res.error || "Try again."}`,
+            actionLabel: "Retry",
+            onAction: () => syncGoogleRef.current(task, action)
+          });
+          return;
+        }
+        if (!res.connected || res.reason === "not_connected") return;
+
+        if (res.synced && (res.action === "created" || res.action === "updated") && res.event_id) {
+          const eventId = res.event_id;
+          const syncedAt = new Date().toISOString();
+          setTasks((prev) => prev.map((t) => (
+            t.id === task.id && (t.google_event_id !== eventId || t.google_event_synced_at !== syncedAt)
+              ? { ...t, google_event_id: eventId, google_event_synced_at: syncedAt }
+              : t
+          )));
+          if (res.action === "created") {
+            pushToast({ kind: "success", title: "Synced to Google Calendar", body: task.title });
+          } else {
+            pushToast({ kind: "success", title: "Google Calendar updated", body: task.title });
+          }
+          return;
+        }
+
+        if (res.synced && res.action === "deleted") {
+          setTasks((prev) => prev.map((t) => (
+            t.id === task.id && (t.google_event_id || t.google_event_synced_at)
+              ? { ...t, google_event_id: null, google_event_synced_at: null }
+              : t
+          )));
+          pushToast({ kind: "info", title: "Removed from Google Calendar", body: task.title });
+          return;
+        }
+
+        if (res.action === "skipped" || res.action === "not_found") {
+          setTasks((prev) => prev.map((t) => (
+            t.id === task.id && (t.google_event_id || t.google_event_synced_at)
+              ? { ...t, google_event_id: null, google_event_synced_at: null }
+              : t
+          )));
+        }
+      })
+      .catch((e) => {
+        console.warn("[calendar] sync error", e);
+        pushToast({
+          kind: "error",
+          title: "Google Calendar sync failed",
+          body: `${task.title}: couldn't reach the server.`,
+          actionLabel: "Retry",
+          onAction: () => syncGoogleRef.current(task, action)
+        });
+      });
+  }, [user, pushToast]);
+  syncGoogleRef.current = syncGoogle;
 
   // ── auth ─────────────────────────────────────────────────
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
@@ -700,8 +839,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (sb) {
       try {
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) return { error: error.message };
-        if (!data.session) return { error: "No session returned. If email confirmation is on, confirm your email first." };
+        if (error) return { error: describeAuthError(error.message) };
+        if (!data.session) return { error: "Please confirm your email first, then sign in." };
         const su = data.user;
         if (su) {
           uidRef.current = su.id;
@@ -714,7 +853,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         pushToast({ kind: "success", title: "Signed in" });
         return { error: null };
       } catch (e) {
-        return { error: e instanceof Error ? e.message : "Network error — could not reach Supabase." };
+        console.warn("sign in error", e);
+        return { error: describeAuthError(e instanceof Error ? e.message : "Unable to reach the server. Check your connection and try again.") };
       }
     }
     // local demo mode
@@ -737,7 +877,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           password,
           options: { data: { display_name: name || email.split("@")[0] } }
         });
-        if (error) return { error: error.message };
+        if (error) return { error: describeAuthError(error.message) };
         if (data.session && data.user) {
           uidRef.current = data.user.id;
           setUser({
@@ -750,7 +890,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         return { error: null, notice: "Account created. Check your email to confirm, then sign in." };
       } catch (e) {
-        return { error: e instanceof Error ? e.message : "Network error — could not reach Supabase." };
+        console.warn("sign up error", e);
+        return { error: describeAuthError(e instanceof Error ? e.message : "Unable to reach the server. Check your connection and try again.") };
       }
     }
     return signIn(email, password);
@@ -758,22 +899,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(async (): Promise<AuthResult> => {
     const sb = getSupabaseBrowser();
-    if (!sb) return { error: "Cloud auth is not configured (missing Supabase keys)." };
+    if (!sb) return { error: "Google sign-in isn't available here. Use email and password instead." };
     try {
-      const redirectTo = `${window.location.origin}/login`;
+      const redirectTo = resolveGoogleSignInRedirectUrl(window.location.origin);
       const { error } = await sb.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo, queryParams: { prompt: "select_account" } }
       });
-      if (error) {
-        if (/provider is not enabled|not enabled/i.test(error.message)) {
-          return { error: "Google sign-in is not enabled yet in Supabase (Authentication → Providers → Google)." };
-        }
-        return { error: error.message };
-      }
+      if (error) return { error: describeAuthError(error.message) };
       return { error: null };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : "Network error — could not start Google sign-in." };
+      return { error: describeAuthError(e instanceof Error ? e.message : "Couldn't start Google sign-in. Check your connection and try again.") };
     }
   }, []);
 
@@ -788,6 +924,108 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // ── settings ─────────────────────────────────────────────
   const updateSettings = useCallback((p: Partial<UserSettings>) => setSettings((s) => ({ ...s, ...p })), []);
   const updateNotifPrefs = useCallback((p: Partial<NotificationPrefs>) => setNotifPrefs((s) => ({ ...s, ...p })), []);
+
+  const uploadAvatar = useCallback(async (file: File): Promise<{ ok: boolean; error?: string }> => {
+    if (!user) return { ok: false, error: "Sign in to update your photo." };
+    const header = file.size > 0 ? new Uint8Array(await file.slice(0, 12).arrayBuffer()) : new Uint8Array();
+    const validation = validateAvatarFile(file, header);
+    if (!validation.ok) return validation;
+    const sb = getSupabaseBrowser();
+    if (!sb) {
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("read failed"));
+          reader.readAsDataURL(file);
+        });
+        const next: DemoUser = { ...user, avatar_url: dataUrl, avatar_path: null };
+        if (!save("tf:demo-user", next)) {
+          return { ok: false, error: "There isn't enough storage in this browser to save that photo. Try a smaller image." };
+        }
+        setUser(next);
+        pushToast({ kind: "success", title: "Profile photo updated" });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Could not read that image. Try another file." };
+      }
+    }
+    try {
+      const path = avatarObjectPath(user.id, validation.mime);
+      const oldPath = user.avatar_path || null;
+      const { error: uploadError } = await sb.storage.from(AVATAR_BUCKET).upload(path, file, {
+        cacheControl: "3600",
+        contentType: validation.mime,
+        upsert: false
+      });
+      if (uploadError) {
+        console.warn("avatar upload failed", uploadError.message);
+        return { ok: false, error: "Photo upload failed. Please try again." };
+      }
+      const now = nowISO();
+      const { data: updated, error: profileError } = await sb
+        .from("profiles")
+        .update({ avatar_path: path, updated_at: now })
+        .eq("id", user.id)
+        .select("id");
+      if (profileError) {
+        await sb.storage.from(AVATAR_BUCKET).remove([path]);
+        console.warn("avatar profile update failed", profileError.message);
+        return { ok: false, error: "Could not save your profile photo. Please try again." };
+      }
+      if (!updated || updated.length === 0) {
+        const { error: insertError } = await sb.from("profiles").upsert({
+          id: user.id,
+          email: user.email,
+          display_name: settings.display_name || user.display_name,
+          avatar_path: path,
+          updated_at: now
+        });
+        if (insertError) {
+          await sb.storage.from(AVATAR_BUCKET).remove([path]);
+          console.warn("avatar profile insert failed", insertError.message);
+          return { ok: false, error: "Could not save your profile photo. Please try again." };
+        }
+      }
+      const { data: signed } = await sb.storage.from(AVATAR_BUCKET).createSignedUrl(path, AVATAR_SIGNED_URL_TTL);
+      setUser((cur) => (cur ? { ...cur, avatar_path: path, avatar_url: signed?.signedUrl ?? null } : cur));
+      if (oldPath && oldPath !== path) void sb.storage.from(AVATAR_BUCKET).remove([oldPath]);
+      pushToast({ kind: "success", title: "Profile photo updated" });
+      return { ok: true };
+    } catch (e) {
+      console.warn("avatar upload error", e);
+      return { ok: false, error: "Could not upload photo. Check your connection and try again." };
+    }
+  }, [user, settings.display_name, pushToast]);
+
+  const removeAvatar = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!user) return { ok: false, error: "Sign in to update your photo." };
+    const sb = getSupabaseBrowser();
+    if (!sb) {
+      const next: DemoUser = { ...user, avatar_url: null, avatar_path: null };
+      if (!save("tf:demo-user", next)) {
+        return { ok: false, error: "Couldn't update your saved profile in this browser. Please try again." };
+      }
+      setUser(next);
+      pushToast({ kind: "info", title: "Profile photo removed" });
+      return { ok: true };
+    }
+    const oldPath = user.avatar_path || null;
+    try {
+      const { error } = await sb.from("profiles").update({ avatar_path: null, updated_at: nowISO() }).eq("id", user.id);
+      if (error) {
+        console.warn("avatar remove failed", error.message);
+        return { ok: false, error: "Could not remove your profile photo. Try again." };
+      }
+      if (oldPath) void sb.storage.from(AVATAR_BUCKET).remove([oldPath]);
+      setUser((cur) => (cur ? { ...cur, avatar_url: null, avatar_path: null } : cur));
+      pushToast({ kind: "info", title: "Profile photo removed" });
+      return { ok: true };
+    } catch (e) {
+      console.warn("avatar remove error", e);
+      return { ok: false, error: "Could not remove your profile photo. Check your connection." };
+    }
+  }, [user, pushToast]);
   const markNotifRead = useCallback((id: string) => setNotifications((p) => p.map((n) => (n.id === id ? { ...n, read: true } : n))), []);
   const markAllNotifRead = useCallback(() => setNotifications((p) => p.map((n) => ({ ...n, read: true }))), []);
   const requestBrowserPermission = useCallback(async () => {
@@ -826,88 +1064,138 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       trashed_at: null,
       completed_at: v.status === "completed" ? t : null,
       is_today_focus: v.is_today_focus || false,
+      google_event_id: null,
+      google_event_synced_at: null,
       created_at: t,
       updated_at: t
     };
     setTasks((p) => [task, ...p]);
-    sbWrite("tasks", "upsert", { ...task });
+    void sbWrite("tasks", "upsert", { ...task }).then((ok) => {
+      if (!ok) return;
+      void triggerActivityNotification("task_created", task.id);
+      if (task.deadline_date) syncGoogle(task, "upsert");
+    });
     pushToast({ kind: "success", title: "Task added", body: task.title });
     return task;
-  }, [user, settings.timezone, sbWrite, pushToast]);
+  }, [user, settings.timezone, sbWrite, pushToast, syncGoogle]);
 
   const updateTask = useCallback((id: string, patch: Partial<Task>) => {
+    const updatedAt = nowISO();
+    const touchesCalendar = (
+      patch.deadline_date !== undefined ||
+      patch.deadline_time !== undefined ||
+      patch.title !== undefined ||
+      patch.description !== undefined ||
+      patch.status !== undefined ||
+      patch.start_date !== undefined ||
+      patch.trashed_at !== undefined ||
+      patch.archived !== undefined
+    );
     setTasks((prev) => prev.map((t) => {
       if (t.id !== id) return t;
-      const next = { ...t, ...patch, updated_at: nowISO() };
+      const next = { ...t, ...patch, updated_at: updatedAt };
       if (patch.deadline_date !== undefined) {
         const { priority } = calculatePriority(next.deadline_date, todayString(settings.timezone), settings.timezone);
         next.priority = priority;
       }
       if (patch.status) {
-        next.completed_at = patch.status === "completed" ? (t.completed_at ?? nowISO()) : null;
+        next.completed_at = patch.status === "completed" ? (t.completed_at ?? updatedAt) : null;
         // recurring: schedule next occurrence without erasing history
         if (patch.status === "completed" && t.recurrence && !patch.completed_at) {
           const nxt = nextDeadlineForRecurrence(next.deadline_date || todayString(settings.timezone), t.recurrence);
           queueMicrotask(() => {
             if (!user) return;
             const { priority } = calculatePriority(nxt, todayString(settings.timezone), settings.timezone);
-            const nt: Task = { ...t, id: uid("task"), status: "todo", priority, deadline_date: nxt, completed_at: null, created_at: nowISO(), updated_at: nowISO() };
+            const nt: Task = { ...t, id: uid("task"), status: "todo", priority, deadline_date: nxt, completed_at: null, created_at: nowISO(), updated_at: nowISO(), google_event_id: null, google_event_synced_at: null };
             setTasks((p) => [nt, ...p]);
-            sbWrite("tasks", "upsert", { ...nt });
+            void sbWrite("tasks", "upsert", { ...nt }).then((ok) => {
+              if (ok) syncGoogle(nt, "upsert");
+            });
           });
         }
       }
-      sbWrite("tasks", "upsert", { ...next });
+      const written = sbWrite("tasks", "upsert", { ...next });
+      if (patch.status === "completed" && t.status !== "completed") {
+        void written.then((ok) => {
+          if (ok) void triggerActivityNotification("task_completed", id);
+        });
+      }
+      if (touchesCalendar) void written.then((ok) => { if (ok) syncGoogle(next, "upsert"); });
       return next;
     }));
-  }, [sbWrite, settings.timezone, user]);
+  }, [sbWrite, settings.timezone, user, syncGoogle]);
 
   const toggleComplete = useCallback((id: string) => {
-    setTasks((prev) => {
-      const t = prev.find((x) => x.id === id);
-      if (!t) return prev;
-      const toCompleted = t.status !== "completed";
-      return prev.map((x) => (x.id === id ? {
-        ...x,
-        status: (toCompleted ? "completed" : "todo") as TaskStatus,
-        completed_at: toCompleted ? nowISO() : null,
-        updated_at: nowISO()
-      } : x));
-    });
     const cur = tasks.find((x) => x.id === id);
-    if (cur) {
-      const nextStatus = cur.status !== "completed" ? "completed" : "todo";
-      sbWrite("tasks", "upsert", { ...cur, status: nextStatus, completed_at: nextStatus === "completed" ? nowISO() : null, updated_at: nowISO() });
-    }
-  }, [sbWrite, tasks]);
+    if (!cur) return;
+    const toCompleted = cur.status !== "completed";
+    const stamp = nowISO();
+    const next: Task = {
+      ...cur,
+      status: (toCompleted ? "completed" : "todo") as TaskStatus,
+      completed_at: toCompleted ? stamp : null,
+      updated_at: stamp
+    };
+    setTasks((prev) => prev.map((x) => (x.id === id ? next : x)));
+    void sbWrite("tasks", "upsert", { ...next }).then((ok) => {
+      if (!ok) return;
+      if (toCompleted) void triggerActivityNotification("task_completed", id);
+      syncGoogle(next, "upsert");
+    });
+  }, [sbWrite, tasks, syncGoogle]);
 
   const deleteTask = useCallback((id: string, permanent = false) => {
+    const cur = tasks.find((x) => x.id === id);
+    if (permanent && !canPurgeFromTrash(cur, true)) return;
     if (permanent) {
       setTasks((p) => p.filter((t) => t.id !== id));
       setSubtasks((p) => p.filter((s) => s.task_id !== id));
       setNotes((p) => p.filter((n) => n.task_id !== id));
       setSmartNotes((p) => p.map((n) => (n.linked_task_id === id ? { ...n, linked_task_id: null } : n)));
       setFocusSessions((p) => p.map((f) => (f.task_id === id ? { ...f, task_id: null } : f)));
-      sbWrite("tasks", "delete", undefined, id);
+      void sbWrite("tasks", "delete", undefined, id).then((ok) => {
+        if (ok && cur) syncGoogle(cur, "delete");
+      });
       pushToast({ kind: "info", title: "Task permanently deleted" });
     } else {
-      setTasks((p) => p.map((t) => (t.id === id ? { ...t, trashed_at: nowISO(), updated_at: nowISO() } : t)));
-      pushToast({ kind: "info", title: "Moved to trash", body: "Recover from Trash within 30 days." });
+      const t = nowISO();
+      setTasks((p) => p.map((x) => (x.id === id ? { ...x, trashed_at: t, updated_at: t } : x)));
+      if (cur) {
+        const next = { ...cur, trashed_at: t, updated_at: t };
+        void sbWrite("tasks", "upsert", { ...next }).then((ok) => { if (ok) syncGoogle(next, "delete"); });
+      }
+      pushToast({ kind: "info", title: "Moved to trash", body: "Nothing is deleted automatically. Restore it anytime." });
     }
-  }, [sbWrite, pushToast]);
+  }, [tasks, sbWrite, pushToast, syncGoogle]);
 
   const restoreTask = useCallback((id: string) => {
-    setTasks((p) => p.map((t) => (t.id === id ? { ...t, trashed_at: null, archived: false, updated_at: nowISO() } : t)));
-  }, []);
+    const cur = tasks.find((x) => x.id === id);
+    const t = nowISO();
+    setTasks((p) => p.map((x) => (x.id === id ? { ...x, trashed_at: null, archived: false, updated_at: t } : x)));
+    if (cur) {
+      const next = { ...cur, trashed_at: null, archived: false, updated_at: t };
+      void sbWrite("tasks", "upsert", { ...next }).then((ok) => { if (ok) syncGoogle(next, "upsert"); });
+    }
+  }, [tasks, sbWrite, syncGoogle]);
 
   const duplicateTask = useCallback((id: string) => {
     const t = tasks.find((x) => x.id === id);
     if (!t || !user) return;
-    const copy: Task = { ...t, id: uid("task"), title: `${t.title} (copy)`, status: "todo", completed_at: null, created_at: nowISO(), updated_at: nowISO() };
+    const copy: Task = {
+      ...t,
+      id: uid("task"),
+      title: `${t.title} (copy)`,
+      status: "todo",
+      completed_at: null,
+      google_event_id: null,
+      google_event_synced_at: null,
+      created_at: nowISO(),
+      updated_at: nowISO()
+    };
     setTasks((p) => [copy, ...p]);
-    sbWrite("tasks", "upsert", { ...copy });
+    void sbWrite("tasks", "upsert", { ...copy }).then((ok) => { if (ok) syncGoogle(copy, "upsert"); });
     pushToast({ kind: "success", title: "Task duplicated" });
-  }, [tasks, user, sbWrite, pushToast]);
+  }, [tasks, user, sbWrite, pushToast, syncGoogle]);
 
   // ── categories ───────────────────────────────────────────
   const createCategory = useCallback((name: string, icon: string, color: string): Category => {
@@ -932,7 +1220,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const next = moveTo
         ? { ...t, category_id: moveTo, updated_at: nowISO() }
         : { ...t, trashed_at: nowISO(), updated_at: nowISO() };
-      sbWrite("tasks", "upsert", { ...next });
+      const written = sbWrite("tasks", "upsert", { ...next });
+      if (!moveTo) void written.then((ok) => { if (ok) syncGoogle(next, "delete"); });
       return next;
     }));
     setProjects((prev) => prev.map((p) => {
@@ -956,7 +1245,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCategories((p) => p.filter((c) => c.id !== id));
     sbWrite("categories", "delete", undefined, id);
     pushToast({ kind: "info", title: moveTo ? "Category deleted, tasks moved" : "Category deleted, tasks moved to trash" });
-  }, [pushToast, sbWrite]);
+  }, [pushToast, sbWrite, syncGoogle]);
 
   const reorderCategories = useCallback((orderedIds: string[]) => {
     setCategories((prev) => {
@@ -1000,7 +1289,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addNote = useCallback((taskId: string, body: string) => {
     const n: TaskNote = { id: uid("note"), task_id: taskId, body, created_at: nowISO() };
     setNotes((p) => [n, ...p]);
-    sbWrite("task_notes", "upsert", { id: n.id, user_id: user?.id, task_id: taskId, body, created_at: n.created_at });
+    void sbWrite("task_notes", "upsert", { id: n.id, user_id: user?.id, task_id: taskId, body, created_at: n.created_at }).then((ok) => {
+      if (ok) void triggerActivityNotification("note_created", n.id, "task_note");
+    });
   }, [sbWrite, user]);
 
   const deleteNote = useCallback((id: string) => {
@@ -1032,6 +1323,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       start_date: v.start_date || null,
       target_date: v.target_date || null,
       archived: false,
+      trashed_at: null,
       created_at: t,
       updated_at: t
     };
@@ -1051,29 +1343,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [sbWrite]);
 
-  const deleteProject = useCallback((id: string) => {
-    setTasks((prev) => prev.map((t) => {
-      if (t.project_id !== id) return t;
-      const next = { ...t, project_id: null, updated_at: nowISO() };
-      sbWrite("tasks", "upsert", { ...next });
-      return next;
-    }));
-    setSmartNotes((prev) => prev.map((n) => {
-      if (n.project_id !== id) return n;
-      const next = { ...n, project_id: null, updated_at: nowISO() };
-      sbWrite("notes", "upsert", { ...next });
-      return next;
-    }));
-    setSavedLinks((prev) => prev.map((l) => {
-      if (l.project_id !== id) return l;
-      const next = { ...l, project_id: null, updated_at: nowISO() };
-      sbWrite("saved_links", "upsert", { ...next });
-      return next;
-    }));
-    setProjects((prev) => prev.filter((p) => p.id !== id));
-    sbWrite("projects", "delete", undefined, id);
-    pushToast({ kind: "info", title: "Project deleted", body: "Its tasks, notes and links were kept and unassigned." });
-  }, [sbWrite, pushToast]);
+  const deleteProject = useCallback((id: string, permanent = false) => {
+    const cur = projects.find((p) => p.id === id);
+    if (permanent && !canPurgeFromTrash(cur, true)) return;
+    if (permanent) {
+      setTasks((prev) => prev.map((t) => {
+        if (t.project_id !== id) return t;
+        const next = { ...t, project_id: null, updated_at: nowISO() };
+        sbWrite("tasks", "upsert", { ...next });
+        return next;
+      }));
+      setSmartNotes((prev) => prev.map((n) => {
+        if (n.project_id !== id || n.id === id) return n;
+        const next = { ...n, project_id: null, updated_at: nowISO() };
+        sbWrite("notes", "upsert", { ...next });
+        return next;
+      }));
+      setSavedLinks((prev) => prev.map((l) => {
+        if (l.project_id !== id) return l;
+        const next = { ...l, project_id: null, updated_at: nowISO() };
+        sbWrite("saved_links", "upsert", { ...next });
+        return next;
+      }));
+      setProjects((prev) => prev.filter((p) => p.id !== id));
+      sbWrite("projects", "delete", undefined, id);
+      pushToast({ kind: "info", title: "Project permanently deleted", body: "Its tasks, notes and links were kept and unassigned." });
+    } else {
+      const t = nowISO();
+      setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, trashed_at: t, updated_at: t } : p)));
+      if (cur) sbWrite("projects", "upsert", { ...cur, trashed_at: t, updated_at: t });
+      pushToast({ kind: "info", title: "Project moved to trash", body: "Restore it from Trash anytime." });
+    }
+  }, [projects, sbWrite, pushToast]);
+
+  const restoreProject = useCallback((id: string) => {
+    const cur = projects.find((p) => p.id === id);
+    const t = nowISO();
+    setProjects((prev) => prev.map((p) => (p.id === id ? {
+      ...p,
+      trashed_at: null,
+      archived: false,
+      status: p.status === "archived" ? "active" : p.status,
+      updated_at: t
+    } : p)));
+    if (cur) {
+      const next = { ...cur, trashed_at: null, archived: false, status: (cur.status === "archived" ? "active" : cur.status), updated_at: t };
+      sbWrite("projects", "upsert", { ...next });
+    }
+    pushToast({ kind: "success", title: "Project restored" });
+  }, [projects, sbWrite, pushToast]);
 
   // ── smart notes ────────────────────────────────────────────────────────
   const createSmartNote = useCallback((v?: Partial<Pick<Note, "title" | "content" | "note_type" | "category_id" | "project_id" | "tags" | "linked_task_id">>): Note => {
@@ -1091,12 +1409,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       pinned: false,
       favorite: false,
       archived: false,
+      trashed_at: null,
       linked_task_id: v?.linked_task_id || null,
       created_at: t,
       updated_at: t
     };
     setSmartNotes((p) => [note, ...p]);
-    sbWrite("notes", "upsert", { ...note });
+    void sbWrite("notes", "upsert", { ...note }).then((ok) => {
+      if (ok) void triggerActivityNotification("note_created", note.id, "note");
+    });
     return note;
   }, [user, sbWrite]);
 
@@ -1109,17 +1430,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [sbWrite]);
 
-  const deleteSmartNote = useCallback((id: string) => {
-    setTasks((prev) => prev.map((t) => {
-      if (t.source_note_id !== id) return t;
-      const next = { ...t, source_note_id: null, updated_at: nowISO() };
-      sbWrite("tasks", "upsert", { ...next });
-      return next;
-    }));
-    setSmartNotes((prev) => prev.filter((n) => n.id !== id));
-    sbWrite("notes", "delete", undefined, id);
-    pushToast({ kind: "info", title: "Note deleted", body: "Tasks created from it were kept." });
-  }, [sbWrite, pushToast]);
+  const deleteSmartNote = useCallback((id: string, permanent = false) => {
+    const cur = smartNotes.find((n) => n.id === id);
+    if (permanent && !canPurgeFromTrash(cur, true)) return;
+    if (permanent) {
+      setTasks((prev) => prev.map((t) => {
+        if (t.source_note_id !== id) return t;
+        const next = { ...t, source_note_id: null, updated_at: nowISO() };
+        sbWrite("tasks", "upsert", { ...next });
+        return next;
+      }));
+      setSmartNotes((prev) => prev.filter((n) => n.id !== id));
+      sbWrite("notes", "delete", undefined, id);
+      pushToast({ kind: "info", title: "Note permanently deleted", body: "Tasks created from it were kept." });
+    } else {
+      const t = nowISO();
+      setSmartNotes((prev) => prev.map((n) => (n.id === id ? { ...n, trashed_at: t, updated_at: t } : n)));
+      if (cur) sbWrite("notes", "upsert", { ...cur, trashed_at: t, updated_at: t });
+      pushToast({ kind: "info", title: "Note moved to trash", body: "Restore it from Trash anytime." });
+    }
+  }, [smartNotes, sbWrite, pushToast]);
+
+  const restoreSmartNote = useCallback((id: string) => {
+    const cur = smartNotes.find((n) => n.id === id);
+    const t = nowISO();
+    setSmartNotes((prev) => prev.map((n) => (n.id === id ? { ...n, trashed_at: null, archived: false, updated_at: t } : n)));
+    if (cur) sbWrite("notes", "upsert", { ...cur, trashed_at: null, archived: false, updated_at: t });
+    pushToast({ kind: "success", title: "Note restored" });
+  }, [smartNotes, sbWrite, pushToast]);
 
   const convertNoteToTask = useCallback((noteId: string, v: Partial<TaskFormValues>): Task | null => {
     const note = smartNotes.find((n) => n.id === noteId);
@@ -1172,6 +1510,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       tags: v.tags || [],
       favorite: false,
       archived: false,
+      trashed_at: null,
       created_at: t,
       updated_at: t
     };
@@ -1189,11 +1528,85 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [sbWrite]);
 
-  const deleteSavedLink = useCallback((id: string) => {
-    setSavedLinks((prev) => prev.filter((l) => l.id !== id));
-    sbWrite("saved_links", "delete", undefined, id);
-    pushToast({ kind: "info", title: "Link removed" });
-  }, [sbWrite, pushToast]);
+  const deleteSavedLink = useCallback((id: string, permanent = false) => {
+    const cur = savedLinks.find((l) => l.id === id);
+    if (permanent && !canPurgeFromTrash(cur, true)) return;
+    if (permanent) {
+      setSavedLinks((prev) => prev.filter((l) => l.id !== id));
+      sbWrite("saved_links", "delete", undefined, id);
+      pushToast({ kind: "info", title: "Link permanently deleted" });
+    } else {
+      const t = nowISO();
+      setSavedLinks((prev) => prev.map((l) => (l.id === id ? { ...l, trashed_at: t, updated_at: t } : l)));
+      if (cur) sbWrite("saved_links", "upsert", { ...cur, trashed_at: t, updated_at: t });
+      pushToast({ kind: "info", title: "Link moved to trash", body: "Restore it from Trash anytime." });
+    }
+  }, [savedLinks, sbWrite, pushToast]);
+
+  const restoreSavedLink = useCallback((id: string) => {
+    const cur = savedLinks.find((l) => l.id === id);
+    const t = nowISO();
+    setSavedLinks((prev) => prev.map((l) => (l.id === id ? { ...l, trashed_at: null, archived: false, updated_at: t } : l)));
+    if (cur) sbWrite("saved_links", "upsert", { ...cur, trashed_at: null, archived: false, updated_at: t });
+    pushToast({ kind: "success", title: "Link restored" });
+  }, [savedLinks, sbWrite, pushToast]);
+
+  const emptyTrash = useCallback(() => {
+    const trashedTasks = tasks.filter((t) => t.trashed_at);
+    const trashedProjects = projects.filter((p) => p.trashed_at);
+    const trashedNotes = smartNotes.filter((n) => n.trashed_at);
+    const trashedLinks = savedLinks.filter((l) => l.trashed_at);
+    const total = trashedTasks.length + trashedProjects.length + trashedNotes.length + trashedLinks.length;
+    if (!total) return;
+    const taskIds = new Set(trashedTasks.map((t) => t.id));
+    const projectIds = new Set(trashedProjects.map((p) => p.id));
+    const noteIds = new Set(trashedNotes.map((n) => n.id));
+    const linkIds = new Set(trashedLinks.map((l) => l.id));
+
+    setTasks((prev) => prev.filter((t) => !taskIds.has(t.id)).map((task) => {
+      let next = task;
+      if (task.source_note_id && noteIds.has(task.source_note_id)) next = { ...next, source_note_id: null };
+      if (task.project_id && projectIds.has(task.project_id)) next = { ...next, project_id: null };
+      if (next === task) return task;
+      const updated = { ...next, updated_at: nowISO() };
+      sbWrite("tasks", "upsert", { ...updated });
+      return updated;
+    }));
+    setSubtasks((prev) => prev.filter((s) => !taskIds.has(s.task_id)));
+    setNotes((prev) => prev.filter((n) => !taskIds.has(n.task_id)));
+    setProjects((prev) => prev.filter((p) => !projectIds.has(p.id)));
+    setSmartNotes((prev) => prev.filter((n) => !noteIds.has(n.id)).map((note) => {
+      let next = note;
+      if (note.linked_task_id && taskIds.has(note.linked_task_id)) next = { ...next, linked_task_id: null };
+      if (note.project_id && projectIds.has(note.project_id)) next = { ...next, project_id: null };
+      if (next === note) return note;
+      const updated = { ...next, updated_at: nowISO() };
+      sbWrite("notes", "upsert", { ...updated });
+      return updated;
+    }));
+    setSavedLinks((prev) => prev.filter((l) => !linkIds.has(l.id)).map((link) => {
+      if (!link.project_id || !projectIds.has(link.project_id)) return link;
+      const updated = { ...link, project_id: null, updated_at: nowISO() };
+      sbWrite("saved_links", "upsert", { ...updated });
+      return updated;
+    }));
+    setFocusSessions((prev) => prev.map((session) => {
+      const nextTaskId = session.task_id && taskIds.has(session.task_id) ? null : session.task_id;
+      const nextProjectId = session.project_id && projectIds.has(session.project_id) ? null : session.project_id;
+      if (nextTaskId === session.task_id && nextProjectId === session.project_id) return session;
+      const updated = { ...session, task_id: nextTaskId, project_id: nextProjectId };
+      sbWrite("focus_sessions", "upsert", { ...updated });
+      return updated;
+    }));
+
+    for (const task of trashedTasks) {
+      void sbWrite("tasks", "delete", undefined, task.id).then((ok) => { if (ok) syncGoogle(task, "delete"); });
+    }
+    for (const project of trashedProjects) void sbWrite("projects", "delete", undefined, project.id);
+    for (const note of trashedNotes) void sbWrite("notes", "delete", undefined, note.id);
+    for (const link of trashedLinks) void sbWrite("saved_links", "delete", undefined, link.id);
+    pushToast({ kind: "info", title: "Trash emptied", body: `${total} item${total === 1 ? "" : "s"} permanently deleted.` });
+  }, [tasks, projects, smartNotes, savedLinks, sbWrite, syncGoogle, pushToast]);
 
   // ── focus ──────────────────────────────────────────────────────────────
   const recordFocusSession = useCallback((v: {
@@ -1252,13 +1665,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         deadline_date: dd, deadline_time: null, start_date: null,
         status: "todo", priority, tags: [], estimated_minutes: null, actual_minutes: null,
         recurrence: null, notes_text: null, archived: false, trashed_at: null,
-        completed_at: null, is_today_focus: false, created_at: t, updated_at: t
+        completed_at: null, is_today_focus: false, google_event_id: null, google_event_synced_at: null,
+        created_at: t, updated_at: t
       });
       ok++;
     }
     if (fresh.length) setTasks((p) => [...fresh, ...p]);
+    for (const task of fresh) {
+      void sbWrite("tasks", "upsert", { ...task }).then((saved) => {
+        if (saved && task.deadline_date) syncGoogle(task, "upsert");
+      });
+    }
     return { ok, skipped };
-  }, [user, tasks, settings.timezone]);
+  }, [user, tasks, settings.timezone, sbWrite, syncGoogle]);
 
   const openQuickAdd = useCallback((d?: Partial<TaskFormValues>) => {
     setQuickAddDefaults(d || null);
@@ -1279,9 +1698,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     createTask, updateTask, toggleComplete, deleteTask, restoreTask, duplicateTask,
     createCategory, updateCategory, deleteCategory, reorderCategories,
     addSubtask, toggleSubtask, deleteSubtask, addNote, deleteNote,
-    createProject, updateProject, deleteProject,
-    createSmartNote, updateSmartNote, deleteSmartNote, convertNoteToTask,
-    createSavedLink, updateSavedLink, deleteSavedLink,
+    createProject, updateProject, deleteProject, restoreProject,
+    createSmartNote, updateSmartNote, deleteSmartNote, restoreSmartNote, convertNoteToTask,
+    createSavedLink, updateSavedLink, deleteSavedLink, restoreSavedLink,
+    emptyTrash, uploadAvatar, removeAvatar,
     recordFocusSession,
     exportJSON, importTasks
   };
