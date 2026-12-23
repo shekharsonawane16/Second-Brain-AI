@@ -55,8 +55,9 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     .eq("id", params.id)
     .eq("user_id", auth.ctx.user.id);
   if (error) {
-    if (isMissingTable(error)) return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration." }, { status: 503 });
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    if (isMissingTable(error)) return NextResponse.json({ ok: false, error: "AI features aren't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
+    console.error("AI conversation delete failed", error);
+    return NextResponse.json({ ok: false, error: "Couldn't delete that conversation. Please try again." }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
 }
