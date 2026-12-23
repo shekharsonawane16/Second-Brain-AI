@@ -7,7 +7,7 @@ import {
   Plus, Search, Settings as SettingsIcon, Sun
 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { NAV_GROUPS } from "@/lib/nav";
+import { EXTRA_NAV_ITEMS, NAV_GROUPS } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { PriorityBadge } from "./priority-badge";
 import type { Note, Project, SavedLink, Task } from "@/lib/types";
@@ -51,16 +51,15 @@ export function CommandPalette() {
   const close = () => setPaletteOpen(false);
 
   const commands = useMemo<Cmd[]>(() => {
-    const nav: Cmd[] = NAV_GROUPS.flatMap((g) =>
-      g.items.filter((i) => !i.soon).map((i) => ({
+    const nav: Cmd[] = [...NAV_GROUPS.flatMap((g) => g.items), ...EXTRA_NAV_ITEMS]
+      .filter((i) => !i.soon).map((i) => ({
         id: `nav:${i.href}:${i.label}`,
         label: i.label,
         group: "Go to",
         icon: i.icon,
         keywords: "navigate page open",
         run: () => { close(); router.push(i.href); }
-      }))
-    );
+      }));
     const actions: Cmd[] = [
       { id: "act:new", label: "Create a new task", group: "Actions", icon: Plus, keywords: "add quick create n", run: () => { close(); openQuickAdd(); } },
       { id: "act:note", label: "Create a new note", group: "Actions", icon: FileText, keywords: "write knowledge capture", run: () => { close(); router.push("/notes?new=1"); } },
@@ -85,7 +84,7 @@ export function CommandPalette() {
       .filter((t) => !t.trashed_at && !t.archived)
       .filter((t) => {
         const cat = categories.find((c) => c.id === t.category_id)?.name || "";
-        const project = projects.find((p) => p.id === t.project_id)?.name || "";
+        const project = projects.find((p) => p.id === t.project_id && !p.trashed_at)?.name || "";
         return (
           t.title.toLowerCase().includes(q) ||
           t.description.toLowerCase().includes(q) ||
@@ -100,19 +99,19 @@ export function CommandPalette() {
     for (const task of taskMatches) found.push({ type: "task", key: task.id, task });
 
     const noteMatches = smartNotes
-      .filter((n) => !n.archived)
+      .filter((n) => !n.archived && !n.trashed_at)
       .filter((n) => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q) || n.tags.some((tag) => tag.toLowerCase().includes(q)))
       .slice(0, 4);
     for (const note of noteMatches) found.push({ type: "note", key: note.id, note });
 
     const projectMatches = projects
-      .filter((p) => !p.archived)
+      .filter((p) => !p.archived && !p.trashed_at)
       .filter((p) => p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q))
       .slice(0, 3);
     for (const project of projectMatches) found.push({ type: "project", key: project.id, project });
 
     const linkMatches = savedLinks
-      .filter((l) => !l.archived)
+      .filter((l) => !l.archived && !l.trashed_at)
       .filter((l) => l.title.toLowerCase().includes(q) || l.url.toLowerCase().includes(q) || l.description.toLowerCase().includes(q) || l.tags.some((tag) => tag.toLowerCase().includes(q)))
       .slice(0, 3);
     for (const link of linkMatches) found.push({ type: "link", key: link.id, link });
@@ -183,7 +182,7 @@ export function CommandPalette() {
     if (hit.type === "note") {
       return (
         <button key={hit.key} data-idx={i} onMouseEnter={() => setActive(i)} onClick={() => openHit(hit)} className={base}>
-          <FileText size={15} className="shrink-0 text-violet-300" />
+          <FileText size={15} className="shrink-0 text-violet-700 dark:text-violet-300" />
           <span className="min-w-0 flex-1"><span className="block truncate">{hit.note.title}</span><span className="block truncate text-[11px] text-muted-foreground">Note · {hit.note.note_type}</span></span>
           <CornerDownLeft size={13} className={cn("text-muted-foreground", !isActive && "opacity-0")} />
         </button>
@@ -200,7 +199,7 @@ export function CommandPalette() {
     if (hit.type === "link") {
       return (
         <button key={hit.key} data-idx={i} onMouseEnter={() => setActive(i)} onClick={() => openHit(hit)} className={base}>
-          <Library size={15} className="shrink-0 text-cyan-300" />
+          <Library size={15} className="shrink-0 text-cyan-700 dark:text-cyan-300" />
           <span className="min-w-0 flex-1"><span className="block truncate">{hit.link.title}</span><span className="block truncate text-[11px] text-muted-foreground">{hit.link.url}</span></span>
         </button>
       );
@@ -256,7 +255,7 @@ export function CommandPalette() {
                     data-idx={i}
                     onMouseEnter={() => setActive(i)}
                     onClick={() => c.run()}
-                    className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm", clamped === i ? "bg-indigo-500/15 text-indigo-200" : "hover:bg-muted")}
+                    className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm", clamped === i ? "bg-indigo-500/15 font-medium text-indigo-700 dark:text-indigo-200" : "hover:bg-muted")}
                   >
                     <Icon size={16} className="shrink-0 text-muted-foreground" />
                     <span className="flex-1 truncate">{c.label}</span>
