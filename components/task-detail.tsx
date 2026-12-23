@@ -33,7 +33,7 @@ export function TaskDetail() {
 
   const subs = subtasks.filter((s) => s.task_id === task.id);
   const tnotes = notes.filter((n) => n.task_id === task.id);
-  const linkedNotes = smartNotes.filter((n) => n.linked_task_id === task.id || n.id === task.source_note_id);
+  const linkedNotes = smartNotes.filter((n) => !n.trashed_at && (n.linked_task_id === task.id || n.id === task.source_note_id));
   const project = projects.find((p) => p.id === task.project_id);
   const { label } = calculatePriority(task.deadline_date);
   const doneCount = subs.filter((s) => s.completed).length;
@@ -43,7 +43,7 @@ export function TaskDetail() {
     setBreakdownError(null);
     try {
       const status = await fetchAiStatus();
-      if (!status.configured) throw new Error("AI is not configured on the server yet.");
+      if (!status.configured) throw new Error("AI features aren't available right now. Please try again later.");
       const result = await aiRequest<{ breakdown: TaskBreakdown }>("/api/ai/breakdown", {
         method: "POST",
         body: JSON.stringify({ task_id: task.id, timezone: settings.timezone, language: settings.ai_language })
@@ -87,7 +87,7 @@ export function TaskDetail() {
       <div className="scroll-thin h-full w-full max-w-md overflow-y-auto border-l bg-card p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
-            <button onClick={() => toggleComplete(task.id)} aria-label="Toggle complete" className="text-indigo-400">
+            <button onClick={() => toggleComplete(task.id)} aria-label="Toggle complete" className="text-indigo-700 dark:text-indigo-400">
               {task.status === "completed" ? <CheckCircle2 size={22} /> : <Circle size={22} />}
             </button>
             <PriorityBadge priority={task.priority} />
@@ -122,7 +122,7 @@ export function TaskDetail() {
           <label className="space-y-1 text-xs">Project
             <select value={task.project_id || ""} onChange={(e) => updateTask(task.id, { project_id: e.target.value || null })} className="input">
               <option value="">No project</option>
-              {projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {projects.filter((p) => !p.archived && !p.trashed_at).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
           <label className="space-y-1 text-xs">Deadline
@@ -168,7 +168,7 @@ export function TaskDetail() {
             <div className="mt-1.5 space-y-1.5">
               {linkedNotes.map((n) => (
                 <Link key={n.id} href={`/notes?open=${n.id}`} onClick={() => setDetailTaskId(null)} className="flex items-center gap-2 rounded-lg border p-2 text-sm hover:border-indigo-500/40">
-                  <FileText size={14} className="text-indigo-300" />
+                  <FileText size={14} className="text-indigo-700 dark:text-indigo-300" />
                   <span className="truncate">{n.title}</span>
                 </Link>
               ))}
@@ -186,11 +186,11 @@ export function TaskDetail() {
           <div className="mt-2 space-y-1.5">
             {subs.map((s) => (
               <div key={s.id} className="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-sm">
-                <button onClick={() => toggleSubtask(s.id)} aria-label="Toggle subtask" className="text-indigo-400">
+                <button onClick={() => toggleSubtask(s.id)} aria-label="Toggle subtask" className="text-indigo-700 dark:text-indigo-400">
                   {s.completed ? <CheckCircle2 size={17} /> : <Circle size={17} />}
                 </button>
                 <span className={s.completed ? "flex-1 line-through opacity-60" : "flex-1"}>{s.title}</span>
-                <button onClick={() => deleteSubtask(s.id)} aria-label="Delete subtask" className="text-muted-foreground hover:text-red-400"><Trash2 size={14} /></button>
+                <button onClick={() => deleteSubtask(s.id)} aria-label="Delete subtask" className="text-muted-foreground hover:text-red-600 dark:hover:text-red-400"><Trash2 size={14} /></button>
               </div>
             ))}
           </div>
@@ -203,7 +203,7 @@ export function TaskDetail() {
         <div className="mt-5 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.04] p-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles size={14} className="text-indigo-400" /> AI breakdown</h3>
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles size={14} className="text-indigo-700 dark:text-indigo-400" /> AI breakdown</h3>
               <p className="mt-0.5 text-[11px] text-muted-foreground">Suggestions are never added until you confirm.</p>
             </div>
             {!breakdown && (
@@ -215,7 +215,7 @@ export function TaskDetail() {
           </div>
 
           {breakdownError && (
-            <p className="mt-2 rounded-lg border border-red-500/25 bg-red-500/5 p-2 text-[11px] text-red-300">{breakdownError}</p>
+            <p className="mt-2 rounded-lg border border-red-500/25 bg-red-500/5 p-2 text-[11px] text-red-700 dark:text-red-300">{breakdownError}</p>
           )}
 
           {breakdown && (
@@ -252,7 +252,7 @@ export function TaskDetail() {
                   </div>
                 </div>
               ))}
-              {breakdown.note && <p className="text-[10px] text-amber-300">{breakdown.note}</p>}
+              {breakdown.note && <p className="text-[10px] text-amber-700 dark:text-amber-300">{breakdown.note}</p>}
               <div className="flex flex-wrap justify-end gap-2">
                 <button onClick={() => { setBreakdown(null); setSelectedBreakdown(new Set()); }} className="btn-ghost text-[11px]">Discard</button>
                 <button onClick={applyBreakdown} disabled={selectedBreakdown.size === 0} className="btn-primary flex items-center gap-1.5 text-[11px]">
@@ -271,7 +271,7 @@ export function TaskDetail() {
                 <p className="whitespace-pre-wrap">{n.body}</p>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
                   <span>{formatDateLabel(n.created_at)}</span>
-                  <button onClick={() => deleteNote(n.id)} className="hover:text-red-400">Delete</button>
+                  <button onClick={() => deleteNote(n.id)} className="hover:text-red-600 dark:hover:text-red-400">Delete</button>
                 </div>
               </div>
             ))}
@@ -291,7 +291,7 @@ export function TaskDetail() {
 
         <div className="mt-4 flex gap-2 pb-8">
           <button className="btn-ghost flex-1" onClick={() => updateTask(task.id, { archived: !task.archived })}>{task.archived ? "Unarchive" : "Archive"}</button>
-          <button className="flex-1 rounded-[10px] border border-red-500/40 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10" onClick={() => { if (confirm("Move to trash? You can restore within 30 days.")) { deleteTask(task.id); setDetailTaskId(null); } }}>Delete</button>
+          <button className="flex-1 rounded-[10px] border border-red-600/40 px-4 py-2 text-sm text-red-700 hover:bg-red-500/10 dark:border-red-500/40 dark:text-red-400" onClick={() => { if (confirm("Move this task to trash? You can restore it anytime.")) { deleteTask(task.id); setDetailTaskId(null); } }}>Delete</button>
         </div>
       </div>
     </div>
