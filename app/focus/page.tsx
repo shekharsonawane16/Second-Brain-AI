@@ -194,7 +194,7 @@ export default function FocusPage() {
           </section>
 
           <section className="card p-4">
-            <h2 className="section-title flex items-center gap-1.5"><CheckCircle2 size={15} className="text-emerald-300" /> Recent sessions</h2>
+            <h2 className="section-title flex items-center gap-1.5"><CheckCircle2 size={15} className="text-emerald-700 dark:text-emerald-300" /> Recent sessions</h2>
             <div className="mt-2 space-y-1.5">
               {focusSessions.length === 0 && <p className="text-xs text-muted-foreground">Your completed focus sessions will appear here.</p>}
               {focusSessions.slice(0, 8).map((s) => {
