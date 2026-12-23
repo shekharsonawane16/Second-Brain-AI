@@ -17,10 +17,10 @@ const STATUSES: Array<{ value: ProjectStatus; label: string }> = [
 ];
 
 const STATUS_TONE: Record<ProjectStatus, string> = {
-  active: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-  paused: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  completed: "border-indigo-500/30 bg-indigo-500/10 text-indigo-300",
-  archived: "border-slate-500/30 bg-slate-500/10 text-slate-400"
+  active: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  paused: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  completed: "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
+  archived: "border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-400"
 };
 
 export default function ProjectsPage() {
@@ -37,6 +37,7 @@ export default function ProjectsPage() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return projects
+      .filter((p) => !p.trashed_at)
       .filter((p) => (showArchived ? p.archived : !p.archived))
       .filter((p) => !s || p.name.toLowerCase().includes(s) || p.description.toLowerCase().includes(s))
       .sort((a, b) => {
@@ -89,7 +90,7 @@ export default function ProjectsPage() {
                 <div className="flex items-start gap-2">
                   <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: `${p.color}22`, color: p.color }}><FolderKanban size={16} /></span>
                   <div className="min-w-0 flex-1">
-                    <Link href={`/projects/${p.id}`} className="line-clamp-1 text-sm font-semibold hover:text-indigo-300">{p.name}</Link>
+                    <Link href={`/projects/${p.id}`} className="line-clamp-1 text-sm font-semibold hover:text-indigo-700 dark:hover:text-indigo-300">{p.name}</Link>
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{p.description || "No description yet."}</p>
                   </div>
                   <ArrowUpRight size={14} className="text-muted-foreground" />
@@ -107,7 +108,7 @@ export default function ProjectsPage() {
                   {p.target_date && <span>Target {formatDateLabel(p.target_date)}</span>}
                   <span className="ml-auto flex items-center gap-1">
                     <button onClick={() => updateProject(p.id, { status: p.status === "archived" ? "active" : "archived" })} className="rounded px-1 py-0.5 hover:text-foreground">{p.archived ? "Restore" : "Archive"}</button>
-                    <button onClick={() => { if (confirm(`Delete "${p.name}"? Tasks and notes will be kept and unassigned.`)) deleteProject(p.id); }} className="rounded p-0.5 hover:text-red-400" aria-label="Delete project"><Trash2 size={12} /></button>
+                    <button onClick={() => { if (confirm(`Move "${p.name}" to Trash? Its tasks, notes and links stay safe and can be restored.`)) deleteProject(p.id); }} className="rounded p-0.5 hover:text-red-600 dark:hover:text-red-400" aria-label="Move project to Trash"><Trash2 size={12} /></button>
                   </span>
                 </div>
               </div>
