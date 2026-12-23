@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { EmptyState } from "@/components/empty-state";
-import { BarChart3 } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import { BarChart3, CheckCircle2, Clock, PlusCircle, TrendingUp } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis
@@ -48,49 +49,67 @@ export default function AnalyticsPage() {
   }, [live, categories, range]);
 
   const hasData = live.length > 0;
+  const tooltipStyle = { background: "#12102A", border: "1px solid rgba(167,139,250,0.3)", borderRadius: 12, fontSize: 12, color: "#F5F3FF" };
+  const gridStroke = "rgba(148, 132, 215, 0.16)";
+  const tick = { fontSize: 10, fill: "#A8A1C7" };
+  const statCards = [
+    { label: "Created", value: stats.created, icon: PlusCircle },
+    { label: "Completed", value: stats.done, icon: CheckCircle2 },
+    { label: "Completion rate", value: `${stats.rate}%`, icon: TrendingUp },
+    { label: "Avg. completion", value: stats.avgDays === null ? "—" : `${stats.avgDays.toFixed(1)} days`, icon: Clock }
+  ];
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div><h1 className="text-xl font-bold">Analytics</h1>
-        <p className="text-sm text-muted-foreground">Neutral, helpful stats from your real data.</p></div>
-        <select value={range} onChange={(e) => setRange(e.target.value)} className="input max-w-[160px]" aria-label="Date range">
-          <option value="7">Last 7 days</option>
-          <option value="30">Last 30 days</option>
-          <option value="90">Last 90 days</option>
-          <option value="3650">All time</option>
-        </select>
-      </div>
+      <PageHeader
+        icon={BarChart3}
+        title="Analytics"
+        subtitle="Honest trends and workload insights from your real data."
+        actions={(
+          <select value={range} onChange={(e) => setRange(e.target.value)} className="input max-w-[160px]" aria-label="Date range">
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="3650">All time</option>
+          </select>
+        )}
+      />
 
       {!hasData ? (
         <EmptyState icon={BarChart3} title="Not enough data yet" body="Complete a few tasks and analytics will appear here. No charts are invented." />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[["Created", stats.created], ["Completed", stats.done], ["Completion rate", `${stats.rate}%`], ["Avg. completion", stats.avgDays === null ? "—" : `${stats.avgDays.toFixed(1)} days`]].map(([k, v]) => (
-              <div key={k} className="card p-4"><p className="text-xs text-muted-foreground">{k}</p><p className="mt-1 text-2xl font-bold">{v}</p></div>
+            {statCards.map(({ label, value, icon: Icon }) => (
+              <div key={label} className="card stat-card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">{label}</p>
+                  <span className="icon-tile h-8 w-8 rounded-[10px]"><Icon size={15} /></span>
+                </div>
+                <p className="relative z-10 mt-2 text-2xl font-bold tracking-tight">{value}</p>
+              </div>
             ))}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="card p-4">
-              <h2 className="mb-2 text-sm font-semibold">Created vs completed · last 8 weeks</h2>
+              <h2 className="section-title mb-2">Created vs completed · last 8 weeks</h2>
               <div className="h-60">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={stats.weeks}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#232E52" />
-                    <XAxis dataKey="week" tick={{ fontSize: 10, fill: "#8b93a7" }} />
-                    <YAxis tick={{ fontSize: 10, fill: "#8b93a7" }} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: "#151D32", border: "1px solid #2a3560", borderRadius: 10, fontSize: 12 }} />
-                    <Legend />
-                    <Bar dataKey="created" fill="#3B82F6" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="done" fill="#10B981" radius={[4, 4, 0, 0]} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                    <XAxis dataKey="week" tick={tick} />
+                    <YAxis tick={tick} allowDecimals={false} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Bar dataKey="created" fill="#7C5CFF" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="done" fill="#22D3EE" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
             <div className="card p-4">
-              <h2 className="mb-2 text-sm font-semibold">Priority distribution (active)</h2>
+              <h2 className="section-title mb-2">Priority distribution (active)</h2>
               {stats.pri.every((p) => p.value === 0) ? (
                 <p className="py-10 text-center text-sm text-muted-foreground">No active tasks to distribute.</p>
               ) : (
@@ -100,8 +119,8 @@ export default function AnalyticsPage() {
                       <Pie data={stats.pri} dataKey="value" nameKey="name" outerRadius={90} label>
                         {stats.pri.map((p) => <Cell key={p.name} fill={p.color} />)}
                       </Pie>
-                      <Tooltip contentStyle={{ background: "#151D32", border: "1px solid #2a3560", borderRadius: 10, fontSize: 12 }} />
-                      <Legend />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -110,18 +129,18 @@ export default function AnalyticsPage() {
           </div>
 
           <div className="card p-4">
-            <h2 className="mb-2 text-sm font-semibold">Pending by section</h2>
+            <h2 className="section-title mb-2">Pending by section</h2>
             {stats.byCat.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">No pending tasks. Everything is done or trashed.</p>
             ) : (
               <div className="h-60">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={stats.byCat} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" stroke="#232E52" />
-                    <XAxis type="number" tick={{ fontSize: 10, fill: "#8b93a7" }} allowDecimals={false} />
-                    <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11, fill: "#c6cde0" }} />
-                    <Tooltip contentStyle={{ background: "#151D32", border: "1px solid #2a3560", borderRadius: 10, fontSize: 12 }} />
-                    <Bar dataKey="pending" fill="#6366F1" radius={[0, 6, 6, 0]} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                    <XAxis type="number" tick={tick} allowDecimals={false} />
+                    <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11, fill: "#C6C0DE" }} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Bar dataKey="pending" fill="#A855F7" radius={[0, 6, 6, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
