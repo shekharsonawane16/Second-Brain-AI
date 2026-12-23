@@ -32,9 +32,10 @@ export async function GET(req: NextRequest) {
   const { data, error } = await query;
   if (error) {
     if (isMissingTable(error)) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration to enable the inbox.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Your inbox isn't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    console.error("AI inbox load failed", error);
+    return NextResponse.json({ ok: false, error: "Couldn't load your inbox. Please try again." }, { status: 500 });
   }
   return NextResponse.json({ ok: true, items: data || [] });
 }
@@ -76,10 +77,8 @@ export async function POST(req: NextRequest) {
         upsert: false
       });
       if (uploadError) {
-        const message = /bucket not found/i.test(uploadError.message)
-          ? "The ai-inbox storage bucket is missing. Run the Prompt 3 migration."
-          : uploadError.message;
-        return NextResponse.json({ ok: false, error: message }, { status: 500 });
+        console.warn("AI inbox attachment upload failed", uploadError.message);
+        return NextResponse.json({ ok: false, error: "Couldn't attach that file. Please try again." }, { status: 500 });
       }
       row = {
         id,
@@ -205,9 +204,10 @@ export async function POST(req: NextRequest) {
     if (error) {
       if (storagePath) await sb.storage.from("ai-inbox").remove([storagePath]);
       if (isMissingTable(error)) {
-        return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration to enable the inbox.", code: "AI_TABLES_MISSING" }, { status: 503 });
+        return NextResponse.json({ ok: false, error: "Your inbox isn't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
       }
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      console.error("AI inbox item create failed", error);
+      return NextResponse.json({ ok: false, error: "Couldn't save that inbox item. Please try again." }, { status: 500 });
     }
     return NextResponse.json({ ok: true, item: data }, { status: 201 });
   } catch (error) {
