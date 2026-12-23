@@ -10,7 +10,15 @@
     "lint": "next lint",
     "test:priority": "node --experimental-strip-types ./lib/priority.test.ts 2>/dev/null || npx tsx ./lib/priority.test.ts 2>/dev/null || node ./scripts/run-priority-tests.js",
     "test:ai": "node --no-warnings --experimental-strip-types ./scripts/run-ai-tests.mjs",
-    "test": "node ./scripts/run-priority-tests.js && node --no-warnings --experimental-strip-types ./scripts/run-ai-tests.mjs"
+    "test:reminders": "node --no-warnings --experimental-strip-types ./scripts/run-reminder-tests.mjs",
+    "test:push": "node --no-warnings --experimental-strip-types ./scripts/run-push-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-push-schedule-tests.mjs",
+    "test:activity": "node --no-warnings --experimental-strip-types ./scripts/run-activity-notification-tests.mjs",
+    "test:auth": "node --no-warnings --experimental-strip-types ./scripts/run-auth-tests.mjs",
+    "test:calendar": "node --no-warnings --experimental-strip-types ./scripts/run-google-calendar-tests.mjs",
+    "test:favicon": "node --no-warnings --experimental-strip-types ./scripts/run-favicon-tests.mjs",
+    "test:avatar": "node --no-warnings --experimental-strip-types ./scripts/run-avatar-tests.mjs",
+    "test:data": "node --no-warnings --experimental-strip-types ./scripts/run-data-integrity-tests.mjs",
+    "test": "node ./scripts/run-priority-tests.js && node --no-warnings --experimental-strip-types ./scripts/run-ai-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-reminder-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-push-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-push-schedule-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-activity-notification-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-auth-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-google-calendar-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-favicon-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-avatar-tests.mjs && node --no-warnings --experimental-strip-types ./scripts/run-data-integrity-tests.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "3.6.0",
@@ -22,6 +30,7 @@
     "mammoth": "^1.9.0",
     "next": "14.2.5",
     "next-themes": "0.3.0",
+    "nodemailer": "^10.6.7",
     "pdf-parse": "^1.1.1",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -33,6 +42,7 @@
   },
   "devDependencies": {
     "@types/node": "20.14.10",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "18.3.3",
     "@types/react-dom": "18.3.0",
     "@types/web-push": "^3.6.4",
