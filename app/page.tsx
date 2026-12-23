@@ -2,33 +2,39 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertOctagon, ArrowRight, ArrowUpRight, CalendarClock, CheckCircle2, Circle,
-  Clock3, Crosshair, FolderKanban, Library, ListChecks, NotebookPen, Plus,
-  RotateCcw, SlidersHorizontal, Sunrise, TrendingUp, X
+  AlertOctagon, ArrowRight, ArrowUpRight, CalendarClock, CheckCircle2, Clock3, Crosshair,
+  FolderKanban, Library, ListChecks, NotebookPen, Plus, RotateCcw, Search, SlidersHorizontal,
+  Sparkles, Sunrise, TrendingUp, X, Zap
 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { compareByUrgency, deadlineLabel, daysRemaining } from "@/lib/priority";
-import { greetingForHour, motivationalMessage, cn } from "@/lib/utils";
+import { greetingForHour, cn } from "@/lib/utils";
 import { PriorityBadge } from "@/components/priority-badge";
 import { TaskRow } from "@/components/task-row";
 import { EmptyState, SkeletonList } from "@/components/empty-state";
 import type { Task } from "@/lib/types";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
-function Kpi({
-  href, label, value, sub, icon: Icon, tone
+function StatCard({
+  href, label, value, sub, icon: Icon
 }: {
-  href: string; label: string; value: string | number; sub: string; icon: typeof Plus; tone: string;
+  href: string;
+  label: string;
+  value: string | number;
+  sub: string;
+  icon: typeof Plus;
 }) {
   return (
-    <Link href={href} className="card card-hover group relative p-4">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <span className={cn("rounded-lg p-1.5", tone)}><Icon size={15} /></span>
+    <Link href={href} className="stat-card card card-hover group p-4">
+      <div className="relative z-[1] flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
+          <p className="mt-1.5 text-2xl font-bold tracking-tight text-foreground md:text-[28px]">{value}</p>
+          <p className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">{sub}</p>
+        </div>
+        <span className="icon-tile h-9 w-9 !rounded-xl border-0"><Icon size={16} /></span>
       </div>
-      <p className="mt-2 text-2xl font-bold tracking-tight">{value}</p>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p>
-      <ArrowUpRight size={14} className="absolute bottom-3 right-3 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
+      <ArrowUpRight size={14} className="absolute bottom-3.5 right-3.5 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
     </Link>
   );
 }
@@ -36,8 +42,8 @@ function Kpi({
 const WIDGETS = [
   { id: "focus", label: "Today's focus" },
   { id: "upcoming", label: "Upcoming deadlines" },
-  { id: "chart", label: "Completion trend" },
-  { id: "sections", label: "Section progress" },
+  { id: "weekly", label: "Weekly summary" },
+  { id: "sections", label: "Sections" },
   { id: "activity", label: "Recent activity" }
 ] as const;
 type WidgetId = typeof WIDGETS[number]["id"];
@@ -47,7 +53,10 @@ function useDashboardWidgets() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem("sb:dashboard:hidden");
-      if (raw) setHidden(JSON.parse(raw) as WidgetId[]);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as string[];
+      // Older builds used "chart" for the weekly trend widget.
+      setHidden(parsed.map((id) => (id === "chart" ? "weekly" : id)).filter((id): id is WidgetId => WIDGETS.some((w) => w.id === id)));
     } catch { /* ignore */ }
   }, []);
   const toggle = (id: WidgetId) => {
@@ -82,35 +91,45 @@ interface Activity {
 }
 
 export default function OverviewPage() {
-  const { ready, user, tasks, categories, projects, smartNotes, savedLinks, focusSessions, todayStr, settings, openQuickAdd, setDetailTaskId, setPaletteOpen } = useStore();
+  const {
+    ready, user, tasks, categories, projects, smartNotes, savedLinks, focusSessions,
+    todayStr, settings, openQuickAdd, setDetailTaskId, setPaletteOpen
+  } = useStore();
   const { hidden, toggle, isVisible } = useDashboardWidgets();
   const [customize, setCustomize] = useState(false);
 
   const data = useMemo(() => {
     const live = tasks.filter((t) => !t.trashed_at && !t.archived);
-    const active = live.filter((t) => t.status !== "completed");
+    const active = live.filter((t) => t.status !== "completed" && t.status !== "cancelled");
+    const sortedActive = [...active].sort(compareByUrgency);
     const dueToday = active.filter((t) => t.deadline_date === todayStr);
-    const overdue = active.filter((t) => t.deadline_date && t.deadline_date < todayStr);
+    const overdue = sortedActive.filter((t) => t.deadline_date && t.deadline_date < todayStr);
     const critical = active.filter((t) => t.priority === "critical");
+    const todayList = sortedActive.filter((t) => (t.deadline_date && t.deadline_date <= todayStr) || t.is_today_focus).slice(0, 6);
     const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+    const twoWeeksAgo = new Date(Date.now() - 14 * 86400000).toISOString();
     const doneWeek = live.filter((t) => t.status === "completed" && (t.completed_at || "") >= weekAgo);
+    const donePrevWeek = live.filter((t) => t.status === "completed" && (t.completed_at || "") >= twoWeeksAgo && (t.completed_at || "") < weekAgo);
+    const createdWeek = live.filter((t) => (t.created_at || "") >= weekAgo);
     const doneAll = live.filter((t) => t.status === "completed").length;
     const rate = live.length ? Math.round((doneAll / live.length) * 100) : 0;
-    const focus = [...active].sort(compareByUrgency).slice(0, 7);
-    const upcoming7 = active.filter((t) => {
+    const upcoming7 = sortedActive.filter((t) => {
       const d = daysRemaining(t.deadline_date, todayStr);
-      return d !== null && d >= 0 && d <= 7;
-    }).sort(compareByUrgency).slice(0, 5);
+      return d !== null && d >= 1 && d <= 7;
+    }).slice(0, 6);
     const days: { day: string; done: number }[] = [];
-    for (let i = 13; i >= 0; i--) {
+    for (let i = 6; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
-      const c = live.filter((t) => (t.completed_at || "").slice(0, 10) === d).length;
-      days.push({ day: d.slice(5), done: c });
+      const count = live.filter((t) => (t.completed_at || "").slice(0, 10) === d).length;
+      days.push({ day: new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short" }), done: count });
     }
+    const focusSecondsWeek = focusSessions
+      .filter((f) => (f.started_at || "") >= weekAgo)
+      .reduce((sum, f) => sum + (f.duration_seconds || 0), 0);
     const perCat = categories.filter((c) => !c.archived).map((c) => {
       const ct = live.filter((t) => t.category_id === c.id);
       const done = ct.filter((t) => t.status === "completed").length;
-      const act = ct.filter((t) => t.status !== "completed");
+      const act = ct.filter((t) => t.status !== "completed" && t.status !== "cancelled");
       const od = act.filter((t) => t.deadline_date && t.deadline_date < todayStr).length;
       const cr = act.filter((t) => t.priority === "critical").length;
       return { cat: c, total: ct.length, done, active: act.length, overdue: od, critical: cr, pct: ct.length ? Math.round((done / ct.length) * 100) : 0 };
@@ -126,14 +145,18 @@ export default function OverviewPage() {
     }
     events.sort((a, b) => (a.at < b.at ? 1 : -1));
 
-    return { live, active, dueToday, overdue, critical, doneWeek, rate, focus, upcoming7, days, perCat, doneAll, events: events.slice(0, 6) };
-  }, [tasks, categories, todayStr]);
+    return {
+      live, active, dueToday, overdue, critical, todayList, doneWeek, donePrevWeek, createdWeek,
+      rate, upcoming7, days, perCat, doneAll, events: events.slice(0, 7), focusSecondsWeek,
+      focusWeekMinutes: Math.round(focusSecondsWeek / 60)
+    };
+  }, [tasks, categories, focusSessions, todayStr]);
 
   if (!ready) {
     return (
       <div className="space-y-4">
-        <div className="skeleton h-32 w-full" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-28" />)}</div>
+        <div className="skeleton h-44 w-full" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="skeleton h-28" />)}</div>
         <SkeletonList rows={5} />
       </div>
     );
@@ -143,64 +166,99 @@ export default function OverviewPage() {
   const name = settings.display_name || user?.display_name || "there";
   const todayLabel = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: settings.timezone });
   const greeting = greetingForHour(hour);
+  const focusMinutesToday = Math.round(
+    focusSessions.filter((f) => new Date(f.started_at).toDateString() === new Date().toDateString()).reduce((s, f) => s + f.duration_seconds, 0) / 60
+  );
+  const nextUrgent = data.overdue[0] || data.dueToday.sort(compareByUrgency)[0] || data.active[0];
+  const weeklyBest = [...data.days].sort((a, b) => b.done - a.done)[0];
+  const weeklyDelta = data.doneWeek.length - data.donePrevWeek.length;
+
+  let insightTitle = "Your workspace is clear";
+  let insightBody = "Nothing urgent is competing for your attention. Add a task or capture a thought to plan your next step.";
+  let insightHref = "/all";
+  let insightCta = "View all tasks";
+  if (data.overdue.length > 0 && nextUrgent) {
+    insightTitle = "Protect your momentum";
+    insightBody = `${data.overdue.length} overdue task${data.overdue.length === 1 ? "" : "s"} need a decision. Start with “${nextUrgent.title}” before adding anything new.`;
+    insightHref = "/critical";
+    insightCta = "Open critical deadlines";
+  } else if (data.dueToday.length > 0 && nextUrgent) {
+    insightTitle = "Make today count";
+    insightBody = `${data.dueToday.length} task${data.dueToday.length === 1 ? "" : "s"} land today. Your clearest next move is “${nextUrgent.title}”.`;
+    insightHref = "/my-day";
+    insightCta = "Open My Day";
+  } else if (data.active.length > 0 && nextUrgent) {
+    insightTitle = "Your next best step";
+    insightBody = `No overdue work. Pick up “${nextUrgent.title}” next to keep your active workload moving.`;
+    insightHref = "/all";
+    insightCta = "View all tasks";
+  }
 
   return (
     <div className="space-y-5">
       {/* Hero */}
-      <section className="card surface relative overflow-hidden p-5 md:p-6">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-indigo-500/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 right-24 h-44 w-44 rounded-full bg-violet-500/10 blur-3xl" />
-        <div className="relative flex flex-wrap items-end justify-between gap-4">
+      <section className="hero-panel card p-5 md:p-6">
+        <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
           <div className="min-w-0">
-            <p className="eyebrow">Overview</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-[28px]">{greeting}, {name}.</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{todayLabel}</p>
-            <p className="mt-2 max-w-xl text-[13px] text-muted-foreground">{motivationalMessage(todayStr)}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-violet-700 dark:text-violet-300">Overview</p>
+            <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-[-0.03em] text-foreground md:text-[34px]">
+              {greeting}, {name}.
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">{todayLabel}</p>
+
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <button
+                onClick={() => setPaletteOpen(true)}
+                className="flex h-11 w-full max-w-md items-center gap-2.5 rounded-xl border border-border bg-card/70 px-3.5 text-left text-sm text-muted-foreground shadow-sm transition hover:border-violet-500/50 hover:bg-card hover:text-foreground"
+                aria-label="Global search"
+              >
+                <Search size={16} className="shrink-0 text-violet-700 dark:text-violet-300" />
+                <span className="flex-1 truncate">Search tasks, notes, projects and more…</span>
+                <span className="kbd hidden sm:inline-flex">Ctrl K</span>
+              </button>
+              <button onClick={() => openQuickAdd()} className="btn-primary flex h-11 shrink-0 items-center justify-center gap-1.5">
+                <Plus size={16} /> Quick Add task
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5"><Clock3 size={12} /> {focusMinutesToday}m focused today</span>
+              <span className="inline-flex items-center gap-1.5"><ListChecks size={12} /> {data.live.length} total task{data.live.length === 1 ? "" : "s"}</span>
+              <Link href="/my-day" className="inline-flex items-center gap-1 font-semibold text-violet-700 transition hover:text-violet-800 hover:underline dark:text-violet-300 dark:hover:text-violet-200">Plan My Day <ArrowRight size={11} /></Link>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => openQuickAdd()} className="btn-primary flex items-center gap-1.5"><Plus size={16} /> Add task</button>
-            <Link href="/my-day" className="btn-ghost flex items-center gap-1.5"><Sunrise size={15} /> My Day</Link>
-            <button onClick={() => setPaletteOpen(true)} className="btn-ghost hidden items-center gap-1.5 sm:flex"><SlidersHorizontal size={15} /> Search</button>
+
+          <div className="flex items-center gap-4 rounded-2xl border border-border bg-card/70 p-3.5 pr-5 shadow-sm backdrop-blur-sm">
+            <div
+              className="relative flex h-[86px] w-[86px] shrink-0 items-center justify-center rounded-full"
+              style={{ background: `conic-gradient(hsl(var(--accent)) ${Math.min(100, data.rate) * 3.6}deg, hsl(var(--border)) 0deg)` }}
+              role="img"
+              aria-label={`${data.rate}% task completion rate`}
+            >
+              <div className="flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border border-border bg-card">
+                <span className="text-xl font-bold text-foreground">{data.rate}%</span>
+                <span className="text-[8px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">complete</span>
+              </div>
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-violet-700 dark:text-violet-300">Completion rate</p>
+              <p className="mt-1 text-sm font-semibold text-foreground">{data.doneAll} of {data.live.length} tasks</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">One clear view of your progress.</p>
+            </div>
           </div>
-        </div>
-        <div className="relative mt-4 flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="chip chip-active"><Circle size={8} className="fill-current" /> {data.active.length} active</span>
-          {data.overdue.length > 0 && <span className="chip border-red-500/35 bg-red-500/10 text-red-300"><AlertOctagon size={11} /> {data.overdue.length} overdue</span>}
-          <span className="chip"><Clock3 size={11} /> {data.dueToday.length} due today</span>
-          <span className="chip"><CheckCircle2 size={11} /> {data.doneWeek.length} done this week</span>
         </div>
       </section>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi href="/all" label="Active tasks" value={data.active.length} sub="to do + in progress" icon={ListChecks} tone="bg-indigo-500/15 text-indigo-400" />
-        <Kpi href="/my-day" label="Due today" value={data.dueToday.length} sub={todayStr} icon={Sunrise} tone="bg-blue-500/15 text-blue-400" />
-        <Kpi href="/critical" label="Overdue" value={data.overdue.length} sub="needs rescheduling" icon={AlertOctagon} tone="bg-red-500/15 text-red-400" />
-        <Kpi href="/critical" label="Critical" value={data.critical.length} sub="due ≤ 4 days" icon={CalendarClock} tone="bg-amber-500/15 text-amber-400" />
-        <Kpi href="/completed" label="Done this week" value={data.doneWeek.length} sub="last 7 days" icon={CheckCircle2} tone="bg-emerald-500/15 text-emerald-400" />
-        <Kpi href="/analytics" label="Completion" value={`${data.rate}%`} sub={`${data.doneAll}/${data.live.length} total`} icon={TrendingUp} tone="bg-violet-500/15 text-violet-400" />
-      </div>
-
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        {[
-          { href: "/notes", label: "Notes", count: smartNotes.filter((n) => !n.archived).length, sub: "capture & connect", icon: NotebookPen, tone: "text-violet-400" },
-          { href: "/projects", label: "Projects", count: projects.filter((p) => !p.archived && p.status !== "completed").length, sub: "active workspaces", icon: FolderKanban, tone: "text-indigo-400" },
-          { href: "/knowledge", label: "Knowledge", count: savedLinks.filter((l) => !l.archived).length, sub: "saved references", icon: Library, tone: "text-cyan-400" },
-          { href: "/focus", label: "Focus", count: `${Math.round(focusSessions.filter((f) => new Date(f.started_at).toDateString() === new Date().toDateString()).reduce((s, f) => s + f.duration_seconds, 0) / 60)}m`, sub: "focused today", icon: Crosshair, tone: "text-fuchsia-400" }
-        ].map((item) => (
-          <Link key={item.href} href={item.href} className="card card-hover group flex items-center gap-3 p-3">
-            <span className={cn("rounded-lg bg-muted p-2", item.tone)}><item.icon size={17} /></span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-1.5"><span className="text-sm font-semibold">{item.label}</span><span className="text-xs font-bold text-muted-foreground">{item.count}</span></span>
-              <span className="block truncate text-[10px] text-muted-foreground">{item.sub}</span>
-            </span>
-            <ArrowUpRight size={13} className="text-muted-foreground opacity-0 transition group-hover:opacity-100" />
-          </Link>
-        ))}
+      {/* Key stats — no duplicates elsewhere */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard href="/all" label="Active tasks" value={data.active.length} sub="Open and in progress" icon={ListChecks} />
+        <StatCard href="/my-day" label="Due today" value={data.dueToday.length} sub="Deadline is today" icon={Sunrise} />
+        <StatCard href="/critical" label="Overdue" value={data.overdue.length} sub={data.overdue.length ? "Needs attention first" : "Nothing overdue"} icon={AlertOctagon} />
+        <StatCard href="/critical" label="Critical" value={data.critical.length} sub="Due within 4 days" icon={CalendarClock} />
       </div>
 
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-muted-foreground">Your workspace</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Your day</h2>
         <div className="relative">
           <button onClick={() => setCustomize((v) => !v)} className="chip" aria-expanded={customize}>
             <SlidersHorizontal size={12} /> Customize
@@ -215,7 +273,7 @@ export default function OverviewPage() {
                 </div>
                 {WIDGETS.map((w) => (
                   <label key={w.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-muted">
-                    <input type="checkbox" checked={!hidden.includes(w.id)} onChange={() => toggle(w.id)} className="h-3.5 w-3.5 accent-indigo-500" />
+                    <input type="checkbox" checked={!hidden.includes(w.id)} onChange={() => toggle(w.id)} className="h-3.5 w-3.5 accent-violet-500" />
                     {w.label}
                   </label>
                 ))}
@@ -225,135 +283,168 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid gap-4 xl:grid-cols-5">
         {isVisible("focus") && (
-          <section className="card p-4 lg:col-span-3">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold">Today&apos;s Focus</h2>
-                <p className="text-[11px] text-muted-foreground">Sorted by urgency · deadlines drive priority</p>
+          <section className={cn("card p-4 md:p-5", isVisible("upcoming") ? "xl:col-span-3" : "xl:col-span-5")}>
+            <div className="mb-3.5 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="icon-tile h-9 w-9"><Sunrise size={16} /></span>
+                <div>
+                  <h2 className="section-title text-foreground">Today&apos;s Focus</h2>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Due today, overdue and focus picks</p>
+                </div>
               </div>
-              <Link href="/my-day" className="flex items-center gap-1 text-xs text-indigo-400 hover:underline">Open My Day <ArrowRight size={12} /></Link>
+              <Link href="/my-day" className="mt-1 flex items-center gap-1 text-xs font-medium text-violet-700 hover:underline dark:text-violet-300">Open My Day <ArrowRight size={12} /></Link>
             </div>
-            {data.focus.length === 0 ? (
-              <EmptyState icon={CheckCircle2} title="All clear" body="No active tasks. Enjoy the calm — or add your next task." action={<button className="btn-primary" onClick={() => openQuickAdd()}>Add task</button>} />
+            {data.todayList.length === 0 ? (
+              <EmptyState icon={CheckCircle2} title="Nothing demanding today" body="No overdue tasks, nothing due today, and no focus picks yet." action={<button className="btn-primary" onClick={() => openQuickAdd()}>Quick Add task</button>} />
             ) : (
-              <div className="space-y-2">
-                {data.focus.map((t) => <TaskRow key={t.id} task={t} />)}
+              <div className="space-y-1.5">
+                {data.todayList.map((t) => <TaskRow key={t.id} task={t} />)}
               </div>
             )}
           </section>
         )}
 
-        {isVisible("upcoming") && (
-          <section className={cn("card p-4", isVisible("focus") ? "lg:col-span-2" : "lg:col-span-5")}>
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold">Upcoming</h2>
-                <p className="text-[11px] text-muted-foreground">Next 7 days</p>
+        <div className={cn("space-y-4", isVisible("focus") ? "xl:col-span-2" : "xl:col-span-5")}>
+          {/* AI insight — derived entirely from live workspace data */}
+          <section className="card relative overflow-hidden border-violet-400/20 p-4 md:p-5">
+            <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-fuchsia-500/15 blur-3xl" />
+            <div className="relative flex items-start gap-3">
+              <span className="icon-tile h-9 w-9"><Sparkles size={16} /></span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="section-title text-foreground">AI Insight</h2>
+                  <span className="rounded-full border border-violet-500/25 bg-violet-500/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-violet-700 dark:border-violet-400/25 dark:text-violet-300">Live data</span>
+                </div>
+                <p className="mt-2 text-sm font-semibold leading-snug text-foreground">{insightTitle}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{insightBody}</p>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <Link href={insightHref} className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700 hover:underline dark:text-violet-300">{insightCta} <ArrowRight size={12} /></Link>
+                  <Link href="/assistant" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition hover:text-foreground">Ask AI Assistant <Sparkles size={11} /></Link>
+                </div>
               </div>
-              <Link href="/upcoming" className="text-xs text-indigo-400 hover:underline">View all</Link>
             </div>
-            {data.upcoming7.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Nothing due in the next 7 days.</p>
-            ) : (
-              <ol className="relative space-y-1 border-l border-dashed pl-4">
-                {data.upcoming7.map((t) => (
-                  <li key={t.id} className="relative">
-                    <span className={cn("absolute -left-[21px] top-3 h-2 w-2 rounded-full ring-4 ring-card",
-                      t.priority === "critical" ? "bg-red-400" : t.priority === "high" ? "bg-amber-400" : "bg-slate-400")} />
-                    <button onClick={() => setDetailTaskId(t.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition hover:bg-muted">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{t.title}</span>
-                        <span className="text-[11px] text-muted-foreground">{t.deadline_date} · {deadlineLabel(daysRemaining(t.deadline_date, todayStr))}</span>
-                      </span>
-                      <PriorityBadge priority={t.priority} size="xs" />
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
           </section>
-        )}
+
+          {isVisible("upcoming") && (
+            <section className="card p-4 md:p-5">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="icon-tile h-9 w-9"><CalendarClock size={16} /></span>
+                  <div>
+                    <h2 className="section-title text-foreground">Upcoming</h2>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">Next 7 days</p>
+                  </div>
+                </div>
+                <Link href="/upcoming" className="mt-1 text-xs font-medium text-violet-700 hover:underline dark:text-violet-300">View all</Link>
+              </div>
+              {data.upcoming7.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">Nothing due in the next 7 days.</p>
+              ) : (
+                <ol className="relative space-y-1 border-l border-dashed border-border pl-4">
+                  {data.upcoming7.map((t) => (
+                    <li key={t.id} className="relative">
+                      <span className={cn("absolute -left-[21px] top-3 h-2 w-2 rounded-full ring-4 ring-card",
+                        t.priority === "critical" ? "bg-red-600 dark:bg-red-400" : t.priority === "high" ? "bg-amber-600 dark:bg-amber-400" : "bg-slate-500 dark:bg-slate-400")} />
+                      <button onClick={() => setDetailTaskId(t.id)} className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-sm transition hover:bg-muted">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium">{t.title}</span>
+                          <span className="text-[11px] text-muted-foreground">{t.deadline_date} · {deadlineLabel(daysRemaining(t.deadline_date, todayStr))}</span>
+                        </span>
+                        <PriorityBadge priority={t.priority} size="xs" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+        </div>
       </div>
 
-      {isVisible("sections") && (
-        <section className="card p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold">Sections</h2>
-              <p className="text-[11px] text-muted-foreground">Progress across your life areas</p>
-            </div>
-            <Link href="/categories" className="text-xs text-indigo-400 hover:underline">Manage</Link>
-          </div>
-          {data.perCat.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">No sections yet.</p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {data.perCat.map(({ cat, total, done, active, overdue, critical, pct }) => (
-                <Link key={cat.id} href={`/categories/${cat.id}`} className="card-hover rounded-xl border p-3">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: cat.color }} />
-                    <p className="truncate text-sm font-semibold">{cat.name}</p>
-                    <span className="ml-auto text-[11px] text-muted-foreground">{done}/{total}</span>
-                  </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: cat.color }} />
-                  </div>
-                  <p className="mt-1.5 text-[11px] text-muted-foreground">{active} active{overdue > 0 && ` · ${overdue} overdue`}{critical > 0 && ` · ${critical} critical`}</p>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
       <div className="grid gap-4 lg:grid-cols-2">
-        {isVisible("chart") && (
-          <section className="card p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold">Completion trend</h2>
-                <p className="text-[11px] text-muted-foreground">Tasks completed · last 14 days</p>
+        {isVisible("weekly") && (
+          <section className="card p-4 md:p-5">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="icon-tile h-9 w-9"><TrendingUp size={16} /></span>
+                <div>
+                  <h2 className="section-title text-foreground">Weekly Summary</h2>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Last 7 days · your real activity</p>
+                </div>
               </div>
-              <TrendingUp size={16} className="text-muted-foreground" />
+              <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", weeklyDelta > 0 ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300" : weeklyDelta < 0 ? "bg-amber-500/12 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground")}>
+                {weeklyDelta > 0 ? `+${weeklyDelta} vs prior week` : weeklyDelta < 0 ? `${weeklyDelta} vs prior week` : "Steady pace"}
+              </span>
             </div>
-            <div className="h-40">
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl border border-border/80 bg-muted/35 p-2.5">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Completed</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{data.doneWeek.length}</p>
+              </div>
+              <div className="rounded-xl border border-border/80 bg-muted/35 p-2.5">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Added</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{data.createdWeek.length}</p>
+              </div>
+              <div className="rounded-xl border border-border/80 bg-muted/35 p-2.5">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Focus time</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{data.focusWeekMinutes}m</p>
+              </div>
+            </div>
+            <div className="mt-3 h-36">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.days}>
-                  <XAxis dataKey="day" tick={{ fontSize: 9, fill: "#8b93a7" }} interval={2} axisLine={false} tickLine={false} />
-                  <Tooltip cursor={{ fill: "rgba(99,102,241,0.08)" }} contentStyle={{ background: "#151D32", border: "1px solid #2a3560", borderRadius: 10, fontSize: 12 }} />
-                  <Bar dataKey="done" fill="#6366F1" radius={[4, 4, 0, 0]} />
+                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    cursor={{ fill: "rgba(139,92,246,0.08)" }}
+                    contentStyle={{
+                      background: "hsl(var(--card))",
+                      border: "1px solid hsl(var(--border))",
+                      borderRadius: 12,
+                      fontSize: 12,
+                      color: "hsl(var(--foreground))",
+                      boxShadow: "0 8px 24px rgba(0,0,0,.16)"
+                    }}
+                    labelStyle={{ color: "hsl(var(--muted-foreground))", fontWeight: 600 }}
+                    itemStyle={{ color: "hsl(var(--foreground))" }}
+                  />
+                  <Bar dataKey="done" name="Completed" fill="hsl(var(--accent))" radius={[5, 5, 2, 2]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            {weeklyBest && weeklyBest.done > 0 && (
+              <p className="mt-1 text-[11px] text-muted-foreground">Best day: <span className="font-medium text-foreground">{weeklyBest.day}</span> with {weeklyBest.done} completed.</p>
+            )}
           </section>
         )}
 
         {isVisible("activity") && (
-          <section className="card p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold">Recent activity</h2>
-                <p className="text-[11px] text-muted-foreground">Built from your task history</p>
+          <section className="card p-4 md:p-5">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="icon-tile h-9 w-9"><RotateCcw size={16} /></span>
+                <div>
+                  <h2 className="section-title text-foreground">Recent Activity</h2>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Latest changes across your tasks</p>
+                </div>
               </div>
-              <RotateCcw size={15} className="text-muted-foreground" />
             </div>
             {data.events.length === 0 ? (
-              <p className="py-10 text-center text-sm text-muted-foreground">Activity appears as you create and complete tasks.</p>
+              <p className="py-10 text-center text-sm text-muted-foreground">Create and complete tasks to see your activity here.</p>
             ) : (
-              <ul className="space-y-1">
+              <ul className="space-y-0.5">
                 {data.events.map((e) => (
                   <li key={e.key}>
-                    <button onClick={() => setDetailTaskId(e.task.id)} className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-muted">
-                      <span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
-                        e.kind === "completed" ? "bg-emerald-500/15 text-emerald-400" : e.kind === "created" ? "bg-indigo-500/15 text-indigo-400" : "bg-amber-500/15 text-amber-400")}>
+                    <button onClick={() => setDetailTaskId(e.task.id)} className="flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-muted">
+                      <span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg",
+                        e.kind === "completed" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : e.kind === "created" ? "bg-violet-500/15 text-violet-700 dark:text-violet-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300")}>
                         {e.kind === "completed" ? <CheckCircle2 size={13} /> : e.kind === "created" ? <Plus size={13} /> : <RotateCcw size={12} />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-xs">
                           <span className="text-muted-foreground">{e.kind === "completed" ? "Completed " : e.kind === "created" ? "Created " : "Updated "}</span>
-                          <span className="font-medium">{e.task.title}</span>
+                          <span className="font-medium text-foreground">{e.task.title}</span>
                         </span>
                         <span className="text-[10px] text-muted-foreground">{relativeTime(e.at)}</span>
                       </span>
@@ -364,6 +455,56 @@ export default function OverviewPage() {
             )}
           </section>
         )}
+      </div>
+
+      {isVisible("sections") && (
+        <section className="card p-4 md:p-5">
+          <div className="mb-3.5 flex items-start justify-between gap-3">
+            <div>
+              <h2 className="section-title text-foreground">Sections</h2>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Progress across your life areas</p>
+            </div>
+            <Link href="/categories" className="mt-1 text-xs font-medium text-violet-700 hover:underline dark:text-violet-300">Manage sections</Link>
+          </div>
+          {data.perCat.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">No sections yet.</p>
+          ) : (
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {data.perCat.map(({ cat, total, done, active, overdue, critical, pct }) => (
+                <Link key={cat.id} href={`/categories/${cat.id}`} className="card-hover rounded-2xl border border-border/80 bg-muted/25 p-3.5">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: cat.color }} />
+                    <p className="truncate text-sm font-semibold text-foreground">{cat.name}</p>
+                    <span className="ml-auto text-[11px] text-muted-foreground">{done}/{total}</span>
+                  </div>
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: cat.color }} />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">{active} active{overdue > 0 && ` · ${overdue} overdue`}{critical > 0 && ` · ${critical} critical`}</p>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Compact workspace shortcuts */}
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        {[
+          { href: "/notes", label: "Notes", count: smartNotes.filter((n) => !n.archived && !n.trashed_at).length, icon: NotebookPen, tone: "text-violet-700 dark:text-violet-300" },
+          { href: "/projects", label: "Projects", count: projects.filter((p) => !p.archived && !p.trashed_at && p.status !== "completed").length, icon: FolderKanban, tone: "text-indigo-700 dark:text-indigo-300" },
+          { href: "/knowledge", label: "Knowledge", count: savedLinks.filter((l) => !l.archived && !l.trashed_at).length, icon: Library, tone: "text-cyan-700 dark:text-cyan-300" },
+          { href: "/focus", label: "Focus", count: `${focusMinutesToday}m`, icon: Crosshair, tone: "text-fuchsia-700 dark:text-fuchsia-300" }
+        ].map((item) => (
+          <Link key={item.href} href={item.href} className="card card-hover group flex items-center gap-3 p-3">
+            <span className={cn("icon-tile h-9 w-9", item.tone)}><item.icon size={16} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-1.5"><span className="text-sm font-semibold text-foreground">{item.label}</span><span className="text-xs font-bold text-foreground">{item.count}</span></span>
+              <span className="block truncate text-[10px] text-muted-foreground">Open workspace</span>
+            </span>
+            <ArrowUpRight size={13} className="text-muted-foreground opacity-0 transition group-hover:opacity-100" />
+          </Link>
+        ))}
       </div>
     </div>
   );
