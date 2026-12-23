@@ -15,9 +15,10 @@ export async function GET(req: NextRequest) {
     .limit(50);
   if (error) {
     if (isMissingTable(error)) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration to use the assistant.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "AI features aren't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    console.error("AI conversations load failed", error);
+    return NextResponse.json({ ok: false, error: "Couldn't load your conversations. Please try again." }, { status: 500 });
   }
   return NextResponse.json({ ok: true, conversations: data || [] });
 }
