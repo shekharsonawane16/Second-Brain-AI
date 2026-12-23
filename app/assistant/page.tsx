@@ -165,7 +165,7 @@ export default function AssistantPage() {
       return;
     }
     if (aiStatus && !aiStatus.configured) {
-      pushToast({ kind: "info", title: "AI is not configured", body: "Add AI_API_KEY or your provider settings on the server." });
+      pushToast({ kind: "info", title: "AI features are temporarily unavailable", body: "Your conversation is safe. Please try again in a moment." });
       return;
     }
 
@@ -438,10 +438,10 @@ export default function AssistantPage() {
               conversations.map((conversation) => (
                 <div key={conversation.id} className={cn("group flex items-center gap-1 rounded-lg", activeId === conversation.id ? "bg-indigo-500/15" : "hover:bg-muted")}>
                   <button onClick={() => openConversation(conversation.id)} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-xs">
-                    <MessageSquare size={13} className={activeId === conversation.id ? "shrink-0 text-indigo-400" : "shrink-0 text-muted-foreground"} />
+                    <MessageSquare size={13} className={activeId === conversation.id ? "shrink-0 text-indigo-700 dark:text-indigo-400" : "shrink-0 text-muted-foreground"} />
                     <span className="truncate">{conversation.title}</span>
                   </button>
-                  <button onClick={() => deleteConversation(conversation)} className="mr-1 rounded p-1 text-muted-foreground opacity-0 transition hover:text-red-400 group-hover:opacity-100" aria-label="Delete conversation">
+                  <button onClick={() => deleteConversation(conversation)} className="mr-1 rounded p-1 text-muted-foreground opacity-0 transition hover:text-red-600 dark:hover:text-red-400 group-hover:opacity-100" aria-label="Delete conversation">
                     <Trash2 size={12} />
                   </button>
                 </div>
@@ -534,7 +534,7 @@ export default function AssistantPage() {
                                 className="inline-flex max-w-full items-center gap-1 rounded-md border bg-card px-1.5 py-1 text-[10px] text-muted-foreground transition hover:border-indigo-500/40 hover:text-foreground"
                                 title={citation.excerpt}
                               >
-                                <Icon size={10} className="shrink-0 text-indigo-400" />
+                                <Icon size={10} className="shrink-0 text-indigo-700 dark:text-indigo-400" />
                                 <span className="truncate">{citation.title}</span>
                               </a>
                             );
@@ -550,16 +550,16 @@ export default function AssistantPage() {
                             return (
                               <div key={key} className={cn("rounded-xl border p-2.5", done ? "border-emerald-500/25 bg-emerald-500/5" : "border-indigo-500/25 bg-indigo-500/5")}>
                                 <div className="flex items-start gap-2">
-                                  <span className="mt-0.5 text-indigo-400">
+                                  <span className="mt-0.5 text-indigo-700 dark:text-indigo-400">
                                     {action.type === "create_task" ? <ListChecks size={14} /> : action.type === "create_note" ? <FileText size={14} /> : <Check size={14} />}
                                   </span>
                                   <div className="min-w-0 flex-1">
-                                    <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-300">{ACTION_LABEL[action.type]}</p>
+                                    <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">{ACTION_LABEL[action.type]}</p>
                                     <p className="mt-0.5 text-xs font-medium">{action.label}</p>
                                     <p className="mt-0.5 break-words text-[10px] text-muted-foreground">{actionSummary(action)}</p>
                                   </div>
                                   {done ? (
-                                    <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-400"><Check size={11} /> Applied</span>
+                                    <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400"><Check size={11} /> Applied</span>
                                   ) : (
                                     <button
                                       onClick={() => { setPendingAction({ messageId: message.id, index }); setConfirmingAction(false); }}
@@ -593,7 +593,7 @@ export default function AssistantPage() {
                   </div>
                 )}
                 {conversationError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-300">
+                  <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-700 dark:text-red-300">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                     <span>{conversationError}</span>
                   </div>
@@ -636,7 +636,7 @@ export default function AssistantPage() {
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
                 rows={1}
                 className="scroll-thin max-h-32 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none"
-                placeholder={aiStatus && !aiStatus.configured ? "AI is not configured yet..." : "Ask about your tasks, notes or captures..."}
+                placeholder={aiStatus && !aiStatus.configured ? "AI features are temporarily unavailable..." : "Ask about your tasks, notes or captures..."}
                 disabled={sending || Boolean(aiStatus && !aiStatus.configured)}
                 aria-label="Message the assistant"
               />
@@ -665,7 +665,7 @@ export default function AssistantPage() {
         >
           <div className="card flex max-h-[90vh] w-full max-w-2xl flex-col p-4" onMouseDown={(e) => e.stopPropagation()}>
             <div className="flex items-start gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
                 <FileText size={16} />
               </span>
               <div className="min-w-0 flex-1">
@@ -691,7 +691,7 @@ export default function AssistantPage() {
 
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
               <button onClick={copyExtractedText} className="btn-ghost flex items-center gap-1.5 text-xs">
-                {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                {copied ? <Check size={13} className="text-emerald-700 dark:text-emerald-400" /> : <Copy size={13} />}
                 {copied ? "Copied" : "Copy"}
               </button>
               <button onClick={askAboutExtracted} disabled={!extracted.text.trim()} className="btn-ghost flex items-center gap-1.5 text-xs">
@@ -714,7 +714,7 @@ export default function AssistantPage() {
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Confirm AI action" onMouseDown={() => { setPendingAction(null); setConfirmingAction(false); }}>
           <div className="card w-full max-w-md p-4" onMouseDown={(e) => e.stopPropagation()}>
             <div className="flex items-start gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300"><Sparkles size={16} /></span>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"><Sparkles size={16} /></span>
               <div className="min-w-0 flex-1">
                 <h2 className="font-semibold">Apply this AI suggestion?</h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">Review the change before it touches your workspace.</p>
@@ -723,7 +723,7 @@ export default function AssistantPage() {
             </div>
 
             <div className="mt-3 rounded-xl border p-3 text-xs">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-300">{ACTION_LABEL[requestedAction.action.type]}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">{ACTION_LABEL[requestedAction.action.type]}</p>
               <p className="mt-1 font-semibold">{requestedAction.action.label}</p>
               <p className="mt-1 break-words text-muted-foreground">{actionSummary(requestedAction.action)}</p>
               {requestedAction.action.type === "create_task" && requestedAction.action.payload.description && (
@@ -744,7 +744,7 @@ export default function AssistantPage() {
               </div>
             ) : (
               <div className="mt-4 space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-                <p className="flex items-start gap-1.5 text-xs text-amber-200"><Quote size={13} className="mt-0.5 shrink-0" /> This will modify your real workspace. The AI will not do anything else.</p>
+                <p className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-200"><Quote size={13} className="mt-0.5 shrink-0" /> This will modify your real workspace. The AI will not do anything else.</p>
                 <div className="flex justify-end gap-2">
                   <button onClick={() => setConfirmingAction(false)} className="btn-ghost text-xs">Back</button>
                   <button onClick={applyAction} className="btn-primary flex items-center gap-1.5 text-xs"><Check size={13} /> Apply now</button>
