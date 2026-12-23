@@ -83,7 +83,7 @@ export function TaskList({
             </select>
             <select value={project} onChange={(e) => setProject(e.target.value)} className="input max-w-[160px]" aria-label="Filter by project">
               <option value="all">All projects</option>
-              {projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {projects.filter((p) => !p.archived && !p.trashed_at).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="input max-w-[170px]" aria-label="Sort tasks">
               <option value="priority">Sort: Priority</option>
@@ -106,7 +106,7 @@ export function TaskList({
                 <button
                   key={v}
                   onClick={() => setView(v)}
-                  className={cn("rounded-md p-1.5 transition", view === v ? "bg-card text-indigo-300 shadow" : "text-muted-foreground hover:text-foreground")}
+                  className={cn("rounded-md p-1.5 transition", view === v ? "bg-card text-indigo-700 shadow dark:text-indigo-300" : "text-muted-foreground hover:text-foreground")}
                   aria-label={`${label} view`}
                   aria-pressed={view === v}
                   title={`${label} view`}
