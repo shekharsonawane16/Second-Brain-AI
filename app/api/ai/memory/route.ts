@@ -20,9 +20,10 @@ export async function GET(req: NextRequest) {
     .limit(limit);
   if (error) {
     if (isMissingTable(error)) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration to enable memory.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "AI memory isn't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    console.error("AI memory load failed", error);
+    return NextResponse.json({ ok: false, error: "Couldn't load AI memory. Please try again." }, { status: 500 });
   }
   return NextResponse.json({ ok: true, memories: data || [] });
 }
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     await logAiUsage(sb, user.id, "memory_index", null, "error", error instanceof Error ? error.message : "failed");
     if (isMissingTable(error as { code?: string; message?: string })) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration to enable memory.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "AI memory isn't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
     return aiErrorResponse(error);
   }
