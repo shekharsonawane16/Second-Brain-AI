@@ -164,7 +164,7 @@ export async function fetchUrlText(raw: string): Promise<{ title: string; text: 
       response = await fetch(current.toString(), {
         redirect: "manual",
         signal: controller.signal,
-        headers: { "user-agent": "SecondBrainAI/1.0 (+https://taskflow-one-bice.vercel.app)", accept: "text/html,text/plain,application/pdf" },
+        headers: { "user-agent": "SecondBrainAI/1.0 (+https://second-brain-ai-mindlab.vercel.app)", accept: "text/html,text/plain,application/pdf" },
         cache: "no-store"
       });
     } catch {
