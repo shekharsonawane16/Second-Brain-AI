@@ -15,7 +15,7 @@ export class AiClientError extends Error {
 
 async function authToken(): Promise<string> {
   const sb = getSupabaseBrowser();
-  if (!sb) throw new AiClientError("AI features need cloud mode. Configure Supabase and sign in.");
+  if (!sb) throw new AiClientError("AI features are unavailable in this workspace. Sign in with a connected account.");
   const { data } = await sb.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new AiClientError("Your session has expired. Sign in again.", 401);
@@ -63,7 +63,7 @@ export interface AssistantFileUpload {
 
 export async function uploadAssistantFile(file: File): Promise<AssistantFileUpload> {
   const sb = getSupabaseBrowser();
-  if (!sb) throw new AiClientError("File uploads need cloud mode. Configure Supabase and sign in.");
+  if (!sb) throw new AiClientError("File uploads are unavailable in this workspace. Sign in with a connected account.");
   const { data: sessionData } = await sb.auth.getSession();
   const user = sessionData.session?.user;
   if (!user) throw new AiClientError("Sign in to upload files.", 401);
@@ -75,10 +75,8 @@ export async function uploadAssistantFile(file: File): Promise<AssistantFileUplo
     upsert: false
   });
   if (error) {
-    const message = /bucket not found/i.test(error.message)
-      ? "The ai-inbox storage bucket is missing. Run the Prompt 3 migration first."
-      : error.message;
-    throw new AiClientError(message, 500);
+    console.warn("assistant file upload failed", error.message);
+    throw new AiClientError("The file could not be uploaded. Please try again.", 500);
   }
   return { path, filename, mime, size: file.size };
 }
@@ -88,7 +86,7 @@ export async function uploadInboxFile(
   options?: { title?: string; sourceType?: "meeting" }
 ): Promise<InboxItem> {
   const sb = getSupabaseBrowser();
-  if (!sb) throw new AiClientError("File uploads need cloud mode. Configure Supabase and sign in.");
+  if (!sb) throw new AiClientError("File uploads are unavailable in this workspace. Sign in with a connected account.");
   const { data: sessionData } = await sb.auth.getSession();
   const user = sessionData.session?.user;
   if (!user) throw new AiClientError("Sign in to upload files.", 401);
@@ -100,10 +98,8 @@ export async function uploadInboxFile(
     upsert: false
   });
   if (error) {
-    const message = /bucket not found/i.test(error.message)
-      ? "The ai-inbox storage bucket is missing. Run the Prompt 3 migration first."
-      : error.message;
-    throw new AiClientError(message, 500);
+    console.warn("inbox file upload failed", error.message);
+    throw new AiClientError("The file could not be uploaded. Please try again.", 500);
   }
   try {
     const result = await aiRequest<{ item: InboxItem }>("/api/ai/inbox", {
