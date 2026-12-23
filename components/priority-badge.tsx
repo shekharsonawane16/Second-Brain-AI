@@ -4,9 +4,9 @@ import type { Priority } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MAP: Record<Priority, { label: string; cls: string; Icon: typeof Minus }> = {
-  critical: { label: "Critical", cls: "bg-red-500/12 text-red-400 border-red-500/30", Icon: AlertOctagon },
-  high: { label: "High", cls: "bg-amber-500/12 text-amber-400 border-amber-500/30", Icon: ArrowUp },
-  normal: { label: "Normal", cls: "bg-slate-500/12 text-slate-400 border-slate-500/30", Icon: Minus }
+  critical: { label: "Critical", cls: "bg-red-500/12 text-red-700 border-red-500/30 dark:text-red-300", Icon: AlertOctagon },
+  high: { label: "High", cls: "bg-amber-500/12 text-amber-700 border-amber-500/30 dark:text-amber-300", Icon: ArrowUp },
+  normal: { label: "Normal", cls: "bg-slate-500/12 text-slate-600 border-slate-500/30 dark:text-slate-300", Icon: Minus }
 };
 
 export function PriorityBadge({ priority, size = "sm" }: { priority: Priority; size?: "sm" | "xs" }) {
