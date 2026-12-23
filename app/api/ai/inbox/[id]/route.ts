@@ -55,9 +55,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     .maybeSingle();
   if (error) {
     if (isMissingTable(error)) {
-      return NextResponse.json({ ok: false, error: "Run the Prompt 3 AI migration.", code: "AI_TABLES_MISSING" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Your inbox isn't available right now. Please try again later.", code: "AI_TABLES_MISSING" }, { status: 503 });
     }
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    console.error("AI inbox item load failed", error);
+    return NextResponse.json({ ok: false, error: "Couldn't load that inbox item. Please try again." }, { status: 500 });
   }
   if (!data) return NextResponse.json({ ok: false, error: "Capture not found." }, { status: 404 });
   return NextResponse.json({ ok: true, item: data });
