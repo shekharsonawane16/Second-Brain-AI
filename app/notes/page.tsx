@@ -23,12 +23,12 @@ const NOTE_TYPES: Array<{ value: NoteType; label: string }> = [
 ];
 
 const TYPE_TONE: Record<NoteType, string> = {
-  general: "bg-slate-500/10 text-slate-300 border-slate-500/25",
-  meeting: "bg-blue-500/10 text-blue-300 border-blue-500/25",
-  idea: "bg-amber-500/10 text-amber-300 border-amber-500/25",
-  research: "bg-cyan-500/10 text-cyan-300 border-cyan-500/25",
-  journal: "bg-emerald-500/10 text-emerald-300 border-emerald-500/25",
-  reference: "bg-violet-500/10 text-violet-300 border-violet-500/25"
+  general: "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25",
+  meeting: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25",
+  idea: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
+  research: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/25",
+  journal: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+  reference: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25"
 };
 
 function typeLabel(t: NoteType) {
@@ -52,7 +52,7 @@ export default function NotesPage() {
     handled.current = true;
     const params = new URLSearchParams(window.location.search);
     const open = params.get("open");
-    if (open && smartNotes.some((n) => n.id === open)) {
+    if (open && smartNotes.some((n) => n.id === open && !n.trashed_at)) {
       setSelectedId(open);
       return;
     }
@@ -66,6 +66,7 @@ export default function NotesPage() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return smartNotes
+      .filter((n) => !n.trashed_at)
       .filter((n) => (showArchived ? n.archived : !n.archived))
       .filter((n) => (favorites ? n.favorite : true))
       .filter((n) => (type === "all" ? true : n.note_type === type))
@@ -77,8 +78,8 @@ export default function NotesPage() {
       });
   }, [smartNotes, q, type, favorites, showArchived]);
 
-  const selected = smartNotes.find((n) => n.id === selectedId) || null;
-  const archivedCount = smartNotes.filter((n) => n.archived).length;
+  const selected = smartNotes.find((n) => n.id === selectedId && !n.trashed_at) || null;
+  const archivedCount = smartNotes.filter((n) => n.archived && !n.trashed_at).length;
 
   const newNote = () => {
     const note = createSmartNote();
@@ -92,7 +93,7 @@ export default function NotesPage() {
       <PageHeader
         icon={NotebookPen}
         title="My Notes"
-        subtitle={`${smartNotes.filter((n) => !n.archived).length} notes · ${smartNotes.filter((n) => n.favorite).length} favourites`}
+        subtitle={`${smartNotes.filter((n) => !n.archived && !n.trashed_at).length} notes · ${smartNotes.filter((n) => n.favorite && !n.trashed_at).length} favourites`}
         actions={<button onClick={newNote} className="btn-primary flex items-center gap-1.5"><Plus size={15} /> New note</button>}
       />
 
@@ -118,14 +119,14 @@ export default function NotesPage() {
         <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((note) => {
             const cat = categories.find((c) => c.id === note.category_id);
-            const project = projects.find((p) => p.id === note.project_id);
+            const project = projects.find((p) => p.id === note.project_id && !p.trashed_at);
             return (
               <button key={note.id} onClick={() => setSelectedId(note.id)} className="card card-hover flex h-full flex-col p-3.5 text-left">
                 <div className="flex items-start gap-2">
                   <span className={cn("rounded-md border px-1.5 py-0.5 text-[10px] font-semibold", TYPE_TONE[note.note_type])}>{typeLabel(note.note_type)}</span>
                   <span className="ml-auto flex items-center gap-1 text-muted-foreground">
-                    {note.pinned && <Pin size={12} className="text-indigo-300" />}
-                    {note.favorite && <Heart size={12} className="fill-rose-400 text-rose-400" />}
+                    {note.pinned && <Pin size={12} className="text-indigo-700 dark:text-indigo-300" />}
+                    {note.favorite && <Heart size={12} className="fill-rose-600 text-rose-600 dark:fill-rose-400 dark:text-rose-400" />}
                   </span>
                 </div>
                 <h3 className="mt-2 line-clamp-2 text-sm font-semibold leading-snug">{note.title}</h3>
@@ -219,10 +220,10 @@ function NotePanel({
           <span className={cn("rounded-md border px-1.5 py-0.5 text-[10px] font-semibold", TYPE_TONE[note.note_type])}>{typeLabel(note.note_type)}</span>
           <span className="text-[11px] text-muted-foreground">{saved ? "Saved automatically" : "Saving..."}</span>
           <div className="ml-auto flex items-center gap-0.5">
-            <button onClick={() => onUpdate(note.id, { favorite: !note.favorite })} className={cn("btn-icon", note.favorite && "text-rose-400")} aria-label="Favourite note" title="Favourite"><Heart size={15} className={note.favorite ? "fill-rose-400" : ""} /></button>
-            <button onClick={() => onUpdate(note.id, { pinned: !note.pinned })} className={cn("btn-icon", note.pinned && "text-indigo-300")} aria-label="Pin note" title="Pin"><Pin size={15} /></button>
+            <button onClick={() => onUpdate(note.id, { favorite: !note.favorite })} className={cn("btn-icon", note.favorite && "text-rose-600 dark:text-rose-400")} aria-label="Favourite note" title="Favourite"><Heart size={15} className={note.favorite ? "fill-rose-600 dark:fill-rose-400" : ""} /></button>
+            <button onClick={() => onUpdate(note.id, { pinned: !note.pinned })} className={cn("btn-icon", note.pinned && "text-indigo-700 dark:text-indigo-300")} aria-label="Pin note" title="Pin"><Pin size={15} /></button>
             <button onClick={archive} className="btn-icon" aria-label="Archive note" title={note.archived ? "Restore" : "Archive"}><Archive size={15} /></button>
-            <button onClick={() => { if (confirm("Delete this note permanently? A linked task will be kept.")) onDelete(); }} className="btn-icon hover:text-red-400" aria-label="Delete note" title="Delete"><Trash2 size={15} /></button>
+            <button onClick={() => { if (confirm("Move this note to Trash? You can restore it later. A linked task will be kept.")) onDelete(); }} className="btn-icon hover:text-red-600 dark:hover:text-red-400" aria-label="Delete note" title="Move to Trash"><Trash2 size={15} /></button>
             <button onClick={onClose} className="btn-icon" aria-label="Close editor"><X size={17} /></button>
           </div>
         </div>
@@ -245,7 +246,7 @@ function NotePanel({
             <label className="text-[11px] text-muted-foreground">Project
               <select value={note.project_id || ""} onChange={(e) => onUpdate(note.id, { project_id: e.target.value || null })} className="input mt-1">
                 <option value="">No project</option>
-                {projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {projects.filter((p) => !p.archived && !p.trashed_at).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label>
             <label className="text-[11px] text-muted-foreground">Tags
@@ -263,7 +264,7 @@ function NotePanel({
             <span>Updated {formatDateLabel(note.updated_at)}</span>
           </div>
 
-          {note.linked_task_id && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-300"><Link2 size={13} /> This note is linked to a task.</p>}
+          {note.linked_task_id && <p className="mt-3 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300"><Link2 size={13} /> This note is linked to a task.</p>}
 
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={() => setConvertOpen((v) => !v)} className="btn-ghost flex items-center gap-1.5 text-sm"><CheckSquare size={14} /> Convert to task</button>
