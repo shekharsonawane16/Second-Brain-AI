@@ -78,7 +78,7 @@ export default function CalendarPage() {
               key={t.id}
               onClick={(e) => { e.stopPropagation(); setDetailTaskId(t.id); }}
               className={cn("block w-full truncate rounded-md px-1.5 py-1 text-left text-[10px] font-medium transition hover:brightness-125",
-                t.status === "completed" ? "bg-emerald-500/15 text-emerald-300 line-through" : t.priority === "critical" ? "bg-red-500/15 text-red-300" : t.priority === "high" ? "bg-amber-500/15 text-amber-300" : "bg-slate-500/15 text-slate-300")}
+                t.status === "completed" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 line-through" : t.priority === "critical" ? "bg-red-500/15 text-red-700 dark:text-red-300" : t.priority === "high" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-slate-500/15 text-slate-600 dark:text-slate-300")}
             >
               {t.deadline_time ? `${t.deadline_time} ` : ""}{t.title}
             </button>
@@ -104,7 +104,7 @@ export default function CalendarPage() {
               onClick={(e) => { e.stopPropagation(); setDetailTaskId(t.id); }}
               onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setDetailTaskId(t.id); } }}
               className={cn("block truncate rounded px-1.5 py-0.5 text-[10px] font-medium",
-                t.status === "completed" ? "bg-emerald-500/15 text-emerald-300 line-through" : t.priority === "critical" ? "bg-red-500/15 text-red-300" : t.priority === "high" ? "bg-amber-500/15 text-amber-300" : "bg-slate-500/15 text-slate-300")}
+                t.status === "completed" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 line-through" : t.priority === "critical" ? "bg-red-500/15 text-red-700 dark:text-red-300" : t.priority === "high" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-slate-500/15 text-slate-600 dark:text-slate-300")}
             >{t.title}</span>
           ))}
           {extra > 0 && <span className="block text-[10px] text-muted-foreground">+{extra} more</span>}
@@ -128,7 +128,7 @@ export default function CalendarPage() {
           <>
             <div className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
               {(["month", "week"] as const).map((v) => (
-                <button key={v} onClick={() => setView(v)} className={cn("rounded-md px-2.5 py-1 text-xs font-medium capitalize transition", view === v ? "bg-card text-indigo-300 shadow" : "text-muted-foreground hover:text-foreground")}>
+                <button key={v} onClick={() => setView(v)} className={cn("rounded-md px-2.5 py-1 text-xs font-medium capitalize transition", view === v ? "bg-card text-indigo-700 dark:text-indigo-300 shadow" : "text-muted-foreground hover:text-foreground")}>
                   {v}
                 </button>
               ))}
@@ -146,14 +146,14 @@ export default function CalendarPage() {
       <div className="card flex flex-wrap items-center gap-2 p-2.5 text-xs">
         <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="input max-w-[190px]" aria-label="Filter calendar by project">
           <option value="all">All projects</option>
-          {projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {projects.filter((p) => !p.archived && !p.trashed_at).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
           <input type="checkbox" checked={hideCompleted} onChange={(e) => setHideCompleted(e.target.checked)} className="h-3.5 w-3.5 accent-indigo-500" />
           Hide completed
         </label>
         {overdueCount > 0 && (
-          <Link href="/critical" className="chip border-red-500/35 bg-red-500/10 text-red-300">
+          <Link href="/critical" className="chip border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300">
             {overdueCount} overdue — reschedule
           </Link>
         )}
@@ -176,7 +176,7 @@ export default function CalendarPage() {
                   onClick={() => openQuickAdd({ deadline_date: k })}
                   className={cn("min-h-20 rounded-xl border p-1.5 text-left align-top transition hover:border-indigo-500/50 md:min-h-24", isToday ? "border-indigo-500 bg-indigo-500/10" : "bg-card")}
                 >
-                  <span className={cn("text-xs font-semibold", isToday ? "text-indigo-300" : "text-muted-foreground")}>{d.getDate()}</span>
+                  <span className={cn("text-xs font-semibold", isToday ? "text-indigo-700 dark:text-indigo-300" : "text-muted-foreground")}>{d.getDate()}</span>
                   <DayTasks k={k} limit={3} />
                 </button>
               );
@@ -197,7 +197,7 @@ export default function CalendarPage() {
                   <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                     {d.toLocaleDateString("en-IN", { weekday: "short" })}
                   </span>
-                  <span className={cn("text-base font-bold", isToday ? "text-indigo-300" : "")}>{d.getDate()}</span>
+                  <span className={cn("text-base font-bold", isToday ? "text-indigo-700 dark:text-indigo-300" : "")}>{d.getDate()}</span>
                 </button>
                 <DayTasks k={k} limit={6} big />
               </div>
