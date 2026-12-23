@@ -47,7 +47,7 @@ export function TaskRow({ task, compact }: { task: Task; compact?: boolean }) {
         <button
           onClick={() => toggleComplete(task.id)}
           aria-label={done ? "Mark as not completed" : "Mark as completed"}
-          className={cn("mt-0.5 shrink-0 rounded-full transition", done ? "text-emerald-400" : "text-indigo-400 hover:scale-110 hover:text-indigo-300")}
+          className={cn("mt-0.5 shrink-0 rounded-full transition", done ? "text-emerald-600 dark:text-emerald-400" : "text-indigo-600 hover:scale-110 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300")}
         >
           {done ? <CheckCircle2 size={20} /> : <Circle size={20} />}
         </button>
@@ -56,25 +56,25 @@ export function TaskRow({ task, compact }: { task: Task; compact?: boolean }) {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setDetailTaskId(task.id)}
-              className={cn("truncate text-left text-sm font-semibold transition hover:text-indigo-300", closed && "line-through")}
+              className={cn("truncate text-left text-sm font-semibold text-foreground transition hover:text-indigo-700 dark:hover:text-indigo-300", closed && "line-through")}
             >
               {task.title}
             </button>
             <PriorityBadge priority={task.priority} size="xs" />
             {task.status === "in_progress" && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-400">
+              <span className="inline-flex items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
                 <Clock size={11} /> In progress
               </span>
             )}
-            {task.status === "on_hold" && <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">On hold</span>}
-            {task.status === "cancelled" && <span className="rounded-full border border-slate-500/30 bg-slate-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">Cancelled</span>}
+            {task.status === "on_hold" && <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">On hold</span>}
+            {task.status === "cancelled" && <span className="rounded-full border border-slate-500/30 bg-slate-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">Cancelled</span>}
             {task.recurrence && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">↻ {task.recurrence.freq}</span>}
           </div>
           {!compact && task.description && (
             <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{task.description}</p>
           )}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className={cn("font-medium", overdue && !done ? "text-red-400" : task.priority === "critical" && !done ? "text-red-300/90" : "")}>
+            <span className={cn("font-medium", overdue && !done ? "text-red-700 dark:text-red-400" : task.priority === "critical" && !done ? "text-red-700 dark:text-red-300" : "")}>
               {label}{task.deadline_date ? ` · ${formatDateLabel(task.deadline_date)}` : ""}{task.deadline_time ? ` ${task.deadline_time}` : ""}
             </span>
             <CategoryDot categoryId={task.category_id} />
@@ -102,7 +102,7 @@ export function TaskRow({ task, compact }: { task: Task; compact?: boolean }) {
           <button className="btn-icon" title="Duplicate" aria-label="Duplicate task" onClick={() => duplicateTask(task.id)}>
             <Copy size={14} />
           </button>
-          <button className="btn-icon hover:bg-red-500/10 hover:text-red-400" title="Delete" aria-label="Move task to trash" onClick={() => setConfirmOpen(true)}>
+          <button className="btn-icon hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400" title="Delete" aria-label="Move task to trash" onClick={() => setConfirmOpen(true)}>
             <Trash2 size={14} />
           </button>
         </div>
@@ -111,7 +111,7 @@ export function TaskRow({ task, compact }: { task: Task; compact?: boolean }) {
       <ConfirmDialog
         open={confirmOpen}
         title="Move task to trash?"
-        body={`"${task.title}" will move to Trash. You can restore it within 30 days.`}
+        body={`"${task.title}" will move to Trash. Nothing is deleted automatically. Restore it anytime.`}
         confirmLabel="Move to trash"
         onConfirm={() => { deleteTask(task.id); setConfirmOpen(false); }}
         onCancel={() => setConfirmOpen(false)}
@@ -139,18 +139,18 @@ export function TaskCard({ task }: { task: Task }) {
         <button
           onClick={() => toggleComplete(task.id)}
           aria-label={done ? "Mark as not completed" : "Mark as completed"}
-          className={cn("shrink-0 rounded-full transition", done ? "text-emerald-400" : "text-indigo-400 hover:text-indigo-300")}
+          className={cn("shrink-0 rounded-full transition", done ? "text-emerald-600 dark:text-emerald-400" : "text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300")}
         >
           {done ? <CheckCircle2 size={18} /> : <Circle size={18} />}
         </button>
         <button
           onClick={() => setDetailTaskId(task.id)}
-          className={cn("min-w-0 flex-1 text-left text-sm font-semibold leading-snug hover:text-indigo-300", closed && "line-through")}
+          className={cn("min-w-0 flex-1 text-left text-sm font-semibold leading-snug text-foreground hover:text-indigo-700 dark:hover:text-indigo-300", closed && "line-through")}
         >
           {task.title}
         </button>
       </div>
-      <p className={cn("mt-1.5 text-xs font-medium", overdue && !closed ? "text-red-400" : "text-muted-foreground")}>
+      <p className={cn("mt-1.5 text-xs font-medium", overdue && !closed ? "text-red-700 dark:text-red-400" : "text-muted-foreground")}>
         {label}{task.deadline_date ? ` · ${formatDateLabel(task.deadline_date)}` : ""}
       </p>
       {(cat || project) && (
