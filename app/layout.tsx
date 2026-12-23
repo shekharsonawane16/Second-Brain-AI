@@ -5,7 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { PwaBoot } from "@/components/pwa-boot";
 import { BRAND } from "@/lib/brand";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://taskflow-one-bice.vercel.app";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://second-brain-ai-mindlab.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     siteName: BRAND.name,
     title: `${BRAND.name} — ${BRAND.tagline}`,
     description: BRAND.description,
-    images: [{ url: "/og.png", width: 1536, height: 1024, alt: `${BRAND.name} logo` }]
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: `${BRAND.name} logo` }]
   },
   twitter: {
     card: "summary_large_image",
@@ -51,8 +51,8 @@ export const viewport: Viewport = {
   maximumScale: 5,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#080B12" },
-    { media: "(prefers-color-scheme: light)", color: "#f7f8fb" }
+    { media: "(prefers-color-scheme: dark)", color: "#070611" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f6fc" }
   ]
 };
 
