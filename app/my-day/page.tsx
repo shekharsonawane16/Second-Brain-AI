@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { compareByUrgency } from "@/lib/priority";
 import { TaskRow } from "@/components/task-row";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 
 export default function MyDayPage() {
   const { tasks, todayStr, settings, setDetailTaskId } = useStore();
@@ -21,17 +22,16 @@ export default function MyDayPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold">My Day</h1>
-          <p className="text-sm text-muted-foreground">Overdue, due today and your chosen focus tasks.</p>
-        </div>
-        {list.length > 0 && (
+      <PageHeader
+        icon={Crosshair}
+        title="My Day"
+        subtitle="Overdue, due today and your chosen focus tasks."
+        actions={list.length > 0 ? (
           <button onClick={() => { setFocusMode((v) => !v); setIdx(0); }} className="btn-ghost flex items-center gap-1.5 text-xs">
             <Crosshair size={14} /> {focusMode ? "Exit focus" : "Focus mode"}
           </button>
-        )}
-      </div>
+        ) : undefined}
+      />
 
       {list.length === 0 ? (
         <EmptyState icon={Crosshair} title="Nothing demanding today" body="No overdue tasks, nothing due today, and no focus picks. Add a focus task with Quick Add." />
