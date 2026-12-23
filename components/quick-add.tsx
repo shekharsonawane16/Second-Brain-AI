@@ -85,12 +85,12 @@ export function QuickAdd() {
         </div>
 
         <input autoFocus placeholder="What needs to be done? Try “Submit report by Friday”" {...register("title")} className="input" aria-label="Task title" />
-        {errors.title && <p className="mt-1 text-xs text-red-400">{errors.title.message}</p>}
+        {errors.title && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{errors.title.message}</p>}
         {suggestion.date && suggestion.date !== deadline && suggestion.title && (
           <button
             type="button"
             onClick={() => { setValue("title", suggestion.title); setValue("deadline_date", suggestion.date as never); }}
-            className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[11px] text-indigo-200"
+            className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[11px] text-indigo-700 dark:text-indigo-200"
           >
             <CalendarDays size={12} /> Detected “{suggestion.expression}” → {formatDateLabel(suggestion.date)}. Apply date
           </button>
@@ -120,7 +120,7 @@ export function QuickAdd() {
         <div className="mt-2 grid grid-cols-2 gap-2">
           <select {...register("project_id")} className="input" aria-label="Project">
             <option value="">No project</option>
-            {projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {projects.filter((p) => !p.archived && !p.trashed_at).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <input type="time" {...register("deadline_time")} className="input" aria-label="Deadline time" />
         </div>
@@ -132,7 +132,7 @@ export function QuickAdd() {
             <input type="checkbox" {...register("is_today_focus")} className="h-4 w-4 accent-indigo-500" /> Add to My Day focus
           </label>
           <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <Sparkles size={12} className="text-indigo-400" /> Auto priority <PriorityBadge priority={preview.priority} size="xs" />
+            <Sparkles size={12} className="text-indigo-700 dark:text-indigo-400" /> Auto priority <PriorityBadge priority={preview.priority} size="xs" />
           </span>
         </div>
 
