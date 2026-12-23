@@ -8,10 +8,10 @@ import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 
 const KIND_META: Record<NotificationItem["kind"], { icon: typeof Bell; cls: string; label: string }> = {
-  overdue: { icon: AlertOctagon, cls: "bg-red-500/15 text-red-400", label: "Overdue" },
-  due_soon: { icon: Clock3, cls: "bg-amber-500/15 text-amber-400", label: "Due soon" },
-  daily_summary: { icon: Sunrise, cls: "bg-indigo-500/15 text-indigo-400", label: "Daily summary" },
-  info: { icon: Bell, cls: "bg-slate-500/15 text-slate-400", label: "Info" }
+  overdue: { icon: AlertOctagon, cls: "bg-red-500/15 text-red-700 dark:text-red-400", label: "Overdue" },
+  due_soon: { icon: Clock3, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400", label: "Due soon" },
+  daily_summary: { icon: Sunrise, cls: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400", label: "Daily summary" },
+  info: { icon: Bell, cls: "bg-slate-500/15 text-slate-600 dark:text-slate-400", label: "Info" }
 };
 
 function timeAgo(iso: string) {
