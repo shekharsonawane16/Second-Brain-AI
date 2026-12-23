@@ -144,7 +144,7 @@ export default function MemoryPage() {
     const trimmed = query.trim();
     if (!trimmed) return;
     if (aiStatus && !aiStatus.embeddings) {
-      pushToast({ kind: "info", title: "Embeddings are unavailable", body: "AI memory search needs an embedding model." });
+      pushToast({ kind: "info", title: "AI memory search is temporarily unavailable", body: "Your saved memories are safe. Please try again in a moment." });
       return;
     }
     setSearching(true);
@@ -221,7 +221,7 @@ export default function MemoryPage() {
       <EmptyState
         icon={BrainCircuit}
         title="Sign in to use AI Memory"
-        body="AI Memory is private to your account and needs cloud mode so it can be searched across your workspace."
+        body="AI Memory is private to your account and available after signing in to a synced workspace."
       />
     );
   }
@@ -254,7 +254,7 @@ export default function MemoryPage() {
         <section className="card space-y-2 border-indigo-500/30 p-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold"><BrainCircuit size={15} className="text-indigo-400" /> Add a memory</h2>
+              <h2 className="flex items-center gap-2 text-sm font-semibold"><BrainCircuit size={15} className="text-indigo-700 dark:text-indigo-400" /> Add a memory</h2>
               <p className="mt-0.5 text-[11px] text-muted-foreground">Useful facts, preferences or context the assistant should remember.</p>
             </div>
             <button onClick={() => setRememberOpen(false)} className="btn-icon" aria-label="Close"><X size={14} /></button>
@@ -291,7 +291,7 @@ export default function MemoryPage() {
         </div>
 
         {searchError && (
-          <div className="flex items-start gap-2 border-b border-red-500/20 bg-red-500/5 p-3 text-xs text-red-300">
+          <div className="flex items-start gap-2 border-b border-red-500/20 bg-red-500/5 p-3 text-xs text-red-700 dark:text-red-300">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" /> {searchError}
           </div>
         )}
@@ -299,7 +299,7 @@ export default function MemoryPage() {
         {matches !== null && (
           <div className="border-b bg-indigo-500/[0.03] p-3">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-xs font-semibold"><Sparkles size={13} className="text-indigo-400" /> Search results ({matches.length})</h2>
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold"><Sparkles size={13} className="text-indigo-700 dark:text-indigo-400" /> Search results ({matches.length})</h2>
               <button onClick={() => { setMatches(null); setSearchError(null); }} className="text-[10px] text-muted-foreground hover:text-foreground">Clear</button>
             </div>
             {matches.length === 0 ? (
@@ -311,18 +311,18 @@ export default function MemoryPage() {
                   return (
                     <article key={match.chunk_id} className="rounded-xl border bg-card p-3">
                       <div className="flex items-start gap-2">
-                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-500/10 text-indigo-300">
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
                           {(() => { const Icon = KIND_ICON[match.kind] || FileText; return <Icon size={12} />; })()}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="text-xs font-semibold">{match.title}</p>
                             <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">{KIND_LABEL[match.kind] || match.kind}</span>
-                            {match.similarity > 0 && <span className="text-[9px] text-indigo-400">{Math.round(match.similarity * 100)}% match</span>}
+                            {match.similarity > 0 && <span className="text-[9px] text-indigo-700 dark:text-indigo-400">{Math.round(match.similarity * 100)}% match</span>}
                           </div>
                           <p className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-muted-foreground">{match.content}</p>
                           {href && (
-                            <a href={href} className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-indigo-400 hover:underline">
+                            <a href={href} className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-indigo-700 dark:text-indigo-400 hover:underline">
                               Open source <ExternalLink size={10} />
                             </a>
                           )}
@@ -346,7 +346,7 @@ export default function MemoryPage() {
         </div>
 
         {error && (
-          <div className="flex items-start gap-2 p-3 text-xs text-red-300">
+          <div className="flex items-start gap-2 p-3 text-xs text-red-700 dark:text-red-300">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" /> {error}
           </div>
         )}
@@ -374,7 +374,7 @@ export default function MemoryPage() {
               return (
                 <article key={memory.id} id={`memory-${memory.id}`} className={cn("p-3 transition", expanded && "bg-indigo-500/[0.04]")}>
                   <div className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-300">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
                       <Icon size={14} />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -387,7 +387,7 @@ export default function MemoryPage() {
                         {memory.content}
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <button onClick={() => setExpandedId(expanded ? null : memory.id)} className="text-[10px] text-indigo-400 hover:underline">
+                        <button onClick={() => setExpandedId(expanded ? null : memory.id)} className="text-[10px] text-indigo-700 dark:text-indigo-400 hover:underline">
                           {expanded ? "Show less" : "Read more"}
                         </button>
                         {href && (
@@ -397,7 +397,7 @@ export default function MemoryPage() {
                         )}
                       </div>
                     </div>
-                    <button onClick={() => deleteMemory(memory)} className="rounded p-1 text-muted-foreground hover:text-red-400" aria-label="Forget memory">
+                    <button onClick={() => deleteMemory(memory)} className="rounded p-1 text-muted-foreground hover:text-red-600 dark:hover:text-red-400" aria-label="Forget memory">
                       <Trash2 size={13} />
                     </button>
                   </div>
@@ -411,7 +411,7 @@ export default function MemoryPage() {
       <section className="card p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold"><Link2 size={15} className="text-violet-400" /> Knowledge connections</h2>
+            <h2 className="flex items-center gap-2 text-sm font-semibold"><Link2 size={15} className="text-violet-700 dark:text-violet-400" /> Knowledge connections</h2>
             <p className="mt-0.5 text-[11px] text-muted-foreground">AI-suggested links between your captures, notes, tasks and links. Accept only what makes sense.</p>
           </div>
           <div className="flex gap-1">
@@ -424,7 +424,7 @@ export default function MemoryPage() {
         </div>
 
         {relationshipError && (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 p-2.5 text-[11px] text-amber-200">
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
             <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {relationshipError}
           </div>
         )}
@@ -440,19 +440,19 @@ export default function MemoryPage() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] capitalize text-muted-foreground">{relationship.relationship.replace(/_/g, " ")}</span>
                   {typeof relationship.confidence === "number" && (
-                    <span className="text-[9px] text-indigo-400">{Math.round(relationship.confidence * 100)}% confidence</span>
+                    <span className="text-[9px] text-indigo-700 dark:text-indigo-400">{Math.round(relationship.confidence * 100)}% confidence</span>
                   )}
                 </div>
                 <p className="mt-1.5 font-semibold">{relationship.source_title}</p>
                 <p className="text-[10px] text-muted-foreground">↔ {relationship.target_title}</p>
                 <p className="mt-1.5 leading-relaxed text-muted-foreground">{relationship.reason || "Possible connection found by AI."}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <a href={relationship.target_href || "#"} className="inline-flex items-center gap-1 text-[10px] text-indigo-400 hover:underline">
+                  <a href={relationship.target_href || "#"} className="inline-flex items-center gap-1 text-[10px] text-indigo-700 dark:text-indigo-400 hover:underline">
                     Open related item <ExternalLink size={9} />
                   </a>
                   {relationshipStatus === "suggested" && (
                     <div className="ml-auto flex items-center gap-1">
-                      <button onClick={() => updateRelationship(relationship, "accepted")} className="btn-icon !p-1.5 text-emerald-400" aria-label="Accept connection"><Check size={13} /></button>
+                      <button onClick={() => updateRelationship(relationship, "accepted")} className="btn-icon !p-1.5 text-emerald-700 dark:text-emerald-400" aria-label="Accept connection"><Check size={13} /></button>
                       <button onClick={() => updateRelationship(relationship, "rejected")} className="btn-icon !p-1.5 text-muted-foreground" aria-label="Reject connection"><X size={13} /></button>
                     </div>
                   )}
